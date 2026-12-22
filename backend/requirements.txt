@@ -1,0 +1,19 @@
+# Runtime
+fastapi>=0.120
+uvicorn[standard]>=0.38
+pydantic>=2.12
+pydantic-settings>=2.11
+email-validator>=2.3
+SQLAlchemy>=2.0.44,<2.1
+PyMySQL>=1.1.2
+alembic>=1.17
+argon2-cffi>=25.1
+PyJWT>=2.10
+cryptography>=46
+pyotp>=2.9
+
+# Tests and security tooling
+pytest>=8.4
+httpx>=0.28
+bandit>=1.8
+pip-audit>=2.9

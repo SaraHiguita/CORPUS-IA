@@ -1,0 +1,60 @@
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
+import { PulseMark } from './components/ui'
+import { useAuth } from './context/auth'
+import AppLayout from './layouts/AppLayout'
+import Account from './pages/Account'
+import Admin from './pages/Admin'
+import ForcePasswordChange from './pages/ForcePasswordChange'
+import Login from './pages/Login'
+import Today from './pages/Today'
+
+function Splash() {
+  return (
+    <div className="grid min-h-dvh place-items-center" role="status" aria-label="Cargando">
+      <PulseMark live size={32} />
+    </div>
+  )
+}
+
+/** Navigation guard for UX only; the API is the real access control. */
+function RequireAuth() {
+  const { me, loading } = useAuth()
+  const location = useLocation()
+  if (loading) return <Splash />
+  if (!me) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (me.must_change_password) return <Navigate to="/crear-contrasena" replace />
+  return <Outlet />
+}
+
+function RequireAdmin() {
+  const { can } = useAuth()
+  return can('users:read') || can('audit:read') || can('security:read') ? <Outlet /> : <Navigate to="/" replace />
+}
+
+function PasswordGate() {
+  const { me, loading } = useAuth()
+  if (loading) return <Splash />
+  if (!me) return <Navigate to="/login" replace />
+  if (!me.must_change_password) return <Navigate to="/" replace />
+  return <ForcePasswordChange />
+}
+
+export default function App() {
+  const { loading } = useAuth()
+  return (
+    <Routes>
+      <Route path="/login" element={loading ? <Splash /> : <Login />} />
+      <Route path="/crear-contrasena" element={<PasswordGate />} />
+      <Route element={<RequireAuth />}>
+        <Route element={<AppLayout />}>
+          <Route index element={<Today />} />
+          <Route path="cuenta" element={<Account />} />
+          <Route element={<RequireAdmin />}>
+            <Route path="admin" element={<Admin />} />
+          </Route>
+        </Route>
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}

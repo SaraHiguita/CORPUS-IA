@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CORPUS AI · v2 · Pulso</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F2EFE8; --card:#FFFFFF; --soft:#F8F6F1; --ink:#17151C; --tx-2:#4C4855; --tx-3:#716C78;
+  --line:#E4DFD5; --line-2:#EEEAE2; --cor:#FF5B3A; --cor-2:#FFE7E0; --cor-d:#C2361A; --grn:#136F55; --grn-2:#DDF0E8;
+  --dsp:'Bricolage Grotesque',system-ui,sans-serif; --sans:'DM Sans',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#DED9CE}
+body{font-family:var(--sans);color:var(--ink);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;padding:48px 0 96px}
+::selection{background:var(--cor);color:#fff}
+svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.n{font-variant-numeric:tabular-nums}
+@keyframes wave{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+.back{max-width:1280px;margin:0 auto 24px;padding:0 8px;font-size:13px}.back a{color:var(--tx-2)}
+.intro{max-width:1280px;margin:0 auto 40px;padding:0 8px;display:grid;grid-template-columns:1.1fr 1fr;gap:48px;align-items:end}
+.intro h1{font-family:var(--dsp);font-weight:700;font-size:50px;line-height:.98;letter-spacing:-.04em}
+.intro h1 span{color:var(--cor)}
+.intro p{color:var(--tx-2);max-width:62ch;margin-top:14px}
+.intro dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13px}
+.intro dt{color:var(--tx-3)}
+.sw{display:flex;gap:6px}.sw span{width:22px;height:22px;border-radius:6px;border:1px solid rgba(0,0,0,.1)}
+.caption{max-width:1280px;margin:56px auto 14px;padding:0 8px;display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--tx-2)}
+.caption b{font-family:var(--dsp);font-size:22px;font-weight:600;color:var(--ink);letter-spacing:-.02em}
+
+.app{width:1280px;height:820px;margin:0 auto;background:var(--bg);border-radius:18px;overflow:hidden;position:relative;display:flex;flex-direction:column;box-shadow:0 36px 70px -34px rgba(40,30,20,.45)}
+.top{height:60px;display:flex;align-items:center;padding:0 24px;gap:18px}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--dsp);font-weight:700;font-size:18px;letter-spacing:-.03em}
+.pulse{display:flex;gap:2px;align-items:center;height:22px}
+.pulse i{display:block;width:3px;border-radius:2px;background:var(--cor);height:100%;transform-origin:center;animation:wave 1.2s ease-in-out infinite}
+.pulse i:nth-child(2){animation-delay:.15s}.pulse i:nth-child(3){animation-delay:.3s}.pulse i:nth-child(4){animation-delay:.45s}.pulse i:nth-child(5){animation-delay:.6s}
+.pulse.still i{animation:none}
+.pulse.still i:nth-child(1){height:40%}.pulse.still i:nth-child(2){height:75%}.pulse.still i:nth-child(3){height:100%}.pulse.still i:nth-child(4){height:60%}.pulse.still i:nth-child(5){height:35%}
+.tabs{display:flex;gap:4px}
+.tabs a{padding:7px 13px;border-radius:999px;color:var(--tx-2);font-weight:500}
+.tabs a.on{background:var(--ink);color:#fff}
+.top .r{margin-left:auto;display:flex;gap:10px;align-items:center}
+.ib{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--tx-2)}
+.av{width:36px;height:36px;border-radius:50%;background:#CFC6B4;display:grid;place-items:center;font-size:12px;font-weight:600}
+.btn{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:500;color:var(--ink)}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.cor{background:var(--cor);border-color:var(--cor);color:#fff}
+.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:12.5px;color:var(--tx-2)}
+.row{display:flex;gap:8px;align-items:center}
+
+/* Dock inferior flotante: escribir o hablar */
+.dock{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:760px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:10px 10px 10px 18px;display:flex;align-items:center;gap:10px;box-shadow:0 18px 40px -16px rgba(40,30,20,.35)}
+.dock .tx{flex:1;color:var(--tx-3);font-size:15px}
+.dock .ctx{font-size:12px;color:var(--tx-3);border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+.voice{height:40px;border-radius:999px;background:var(--cor);color:#fff;display:flex;align-items:center;gap:8px;padding:0 16px 0 12px;font-weight:600}
+.voice .pulse i{background:#fff}
+.send{width:40px;height:40px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center}
+.send svg{stroke-width:2.2}
+
+/* Inicio: briefing proactivo */
+.brief{flex:1;padding:22px 40px 110px;display:grid;grid-template-columns:1.05fr 1fr;gap:28px;min-height:0}
+.hero{display:flex;flex-direction:column}
+.date{font-size:13px;color:var(--tx-3);font-weight:500}
+.hero h2{font-family:var(--dsp);font-weight:600;font-size:44px;line-height:1.02;letter-spacing:-.04em;margin:8px 0 14px}
+.hero h2 span{color:var(--cor)}
+.hero p.lead{font-size:16px;color:var(--tx-2);max-width:46ch;line-height:1.55}
+.listen{margin-top:18px;display:flex;gap:10px}
+.today{margin-top:auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.today h5{font-size:12.5px;color:var(--tx-3);font-weight:600;margin-bottom:8px}
+.ag{display:grid;grid-template-columns:54px 1fr auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line-2)}
+.ag:first-of-type{border-top:0}
+.ag time{font-weight:600;font-size:13px}
+.ag small{display:block;color:var(--tx-3);font-size:12px}
+.cards{display:flex;flex-direction:column;gap:12px;min-height:0}
+.cards h5{font-size:12.5px;color:var(--tx-3);font-weight:600;display:flex;justify-content:space-between}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.card .k{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:600;margin-bottom:6px}
+.dotc{width:8px;height:8px;border-radius:50%}
+.card h4{font-family:var(--dsp);font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+.card p{color:var(--tx-2);font-size:13.5px;margin-top:4px}
+.card .row{margin-top:12px}
+.card.hot{background:var(--ink);color:#fff;border-color:var(--ink)}
+.card.hot p{color:#C9C4D0}
+.card.hot .btn{background:transparent;color:#fff;border-color:#4A4652}
+.card.hot .btn.cor{background:var(--cor);border-color:var(--cor)}
+.spark{display:flex;align-items:flex-end;gap:3px;height:34px;margin-top:10px}
+.spark i{flex:1;background:#4A4652;border-radius:3px}
+.spark i.h{background:var(--cor)}
+
+/* Conversación por voz con UI generativa */
+.vconv{flex:1;display:grid;grid-template-columns:1fr 420px;min-height:0;padding:0 24px 104px;gap:20px}
+.stream{display:flex;flex-direction:column;gap:14px;padding:8px 0 0;min-height:0;overflow:hidden}
+.u{align-self:flex-end;max-width:78%;background:var(--ink);color:#fff;border-radius:20px 20px 6px 20px;padding:11px 16px;font-size:14.5px;display:flex;gap:10px;align-items:flex-start}
+.u .mic{width:22px;height:22px;border-radius:50%;background:#2E2B35;display:grid;place-items:center;flex:none;margin-top:1px}
+.u .mic svg{width:12px;height:12px}
+.a{max-width:92%}
+.a .who{display:flex;gap:8px;align-items:center;font-weight:600;font-size:13px;margin-bottom:6px;color:var(--tx-2)}
+.a p{font-size:16px;line-height:1.55}
+.a p b{font-weight:600}
+.cur{display:inline-block;width:3px;height:18px;background:var(--cor);vertical-align:-3px;margin-left:3px;animation:blink 1s steps(1) infinite;border-radius:2px}
+.sim{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 18px;margin-top:10px}
+.sim .h{display:flex;justify-content:space-between;align-items:center}
+.sim .h b{font-family:var(--dsp);font-weight:600;font-size:17px;letter-spacing:-.02em}
+.sim .h small{color:var(--tx-3);font-size:12px}
+.sl{margin-top:14px}
+.sl .lb{display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px}
+.sl .lb b{font-weight:600}
+.track{height:6px;border-radius:4px;background:var(--line-2);position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--cor)}
+.track em{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--cor);transform:translate(-50%,-50%);box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.res{margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.res div{background:var(--soft);border-radius:14px;padding:10px 12px}
+.res small{display:block;color:var(--tx-3);font-size:12px}
+.res b{font-family:var(--dsp);font-size:24px;font-weight:600;letter-spacing:-.03em}
+.res em{font-style:normal;font-size:12px;font-weight:600;color:var(--grn)}
+.side{display:flex;flex-direction:column;gap:12px;padding-top:8px;min-height:0}
+.voicecard{background:var(--ink);color:#fff;border-radius:22px;padding:20px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.bigwave{display:flex;gap:4px;align-items:center;height:56px;margin:6px 0 10px}
+.bigwave i{display:block;width:5px;border-radius:3px;background:var(--cor);height:100%;animation:wave 1.1s ease-in-out infinite}
+.bigwave i:nth-child(odd){animation-duration:.9s}.bigwave i:nth-child(3n){animation-delay:.2s}.bigwave i:nth-child(4n){animation-delay:.35s}
+.voicecard b{font-family:var(--dsp);font-weight:600;font-size:18px}
+.voicecard small{color:#B8B2C0;font-size:12.5px}
+.voicecard .row{margin-top:14px}
+.voicecard .btn{background:#2E2B35;color:#fff;border-color:#2E2B35}
+.src{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.src h5{font-size:12.5px;color:var(--tx-3);font-weight:600;margin-bottom:6px}
+.s{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line-2);font-size:13px}
+.s:first-of-type{border-top:0}
+.s small{display:block;color:var(--tx-3);font-size:12px}
+.s .ic{width:30px;height:30px;border-radius:9px;background:var(--soft);display:grid;place-items:center;color:var(--tx-2)}
+
+/* Análisis: lienzo generativo de decisión */
+.gen{flex:1;padding:6px 24px 104px;display:grid;grid-template-columns:repeat(12,1fr);grid-auto-rows:min-content;gap:14px;min-height:0;overflow:hidden}
+.q{grid-column:span 12;display:flex;align-items:center;gap:14px}
+.q h2{font-family:var(--dsp);font-weight:600;font-size:28px;letter-spacing:-.035em;line-height:1.1}
+.q h2 span{color:var(--tx-3)}
+.q .row{margin-left:auto}
+.w{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 18px;position:relative}
+.w .h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.w .h b{font-family:var(--dsp);font-weight:600;font-size:16px;letter-spacing:-.02em}
+.w .h span{font-size:12px;color:var(--tx-3)}
+.tag{position:absolute;top:-9px;left:16px;font-size:11px;font-weight:600;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:0 8px;color:var(--tx-3)}
+.big b{font-family:var(--dsp);font-size:44px;font-weight:600;letter-spacing:-.04em;line-height:1}
+.big small{display:block;color:var(--tx-3);font-size:12.5px;margin-top:6px}
+.opt{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;border:1px solid var(--line-2);margin-bottom:8px;font-size:13.5px}
+.opt.best{border-color:var(--cor);background:var(--cor-2)}
+.opt small{display:block;color:var(--tx-3);font-size:12px}
+.opt .v{font-family:var(--dsp);font-weight:600;font-size:18px}
+.rk{font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--grn-2);color:var(--grn)}
+.rk.m{background:#FBF0D9;color:#8A5A00}
+.rk.h{background:var(--cor-2);color:var(--cor-d)}
+.dec{background:var(--ink);color:#fff;border-color:var(--ink)}
+.dec .h{flex-direction:column;gap:2px}
+.dec .h b{color:#fff}.dec .h span{color:#B8B2C0}
+.lg{display:flex;gap:14px;font-size:12px;color:var(--tx-2)}
+.lg i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.dec p{color:#D6D1DC;font-size:13.5px;line-height:1.55}
+.dec ul{list-style:none;margin-top:10px;font-size:13px;color:#E8E4EC}
+.dec li{display:flex;gap:8px;padding:5px 0;border-top:1px solid #2E2B35}
+.dec li svg{color:var(--cor);margin-top:2px}
+.dec .row{margin-top:12px}
+.dec .btn{background:#2E2B35;color:#fff;border-color:#2E2B35}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></symbol>
+  <symbol id="doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol>
+  <symbol id="db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-7M13 17V6M18 17v-4"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"/></symbol>
+  <symbol id="report" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 12h6M9 16h4"/></symbol>
+</svg>
+
+<div class="back"><a href="index.html">← Volver a la comparación</a></div>
+<header class="intro">
+  <div>
+    <h1>v2 · Pulso<br><span>la IA que se adelanta</span></h1>
+    <p>Un asistente proactivo y conversacional, también por voz. Cuando usted abre Corpus, el asistente ya revisó la empresa y le trae lo que importa hoy. Sus respuestas no son solo texto: arma piezas interactivas (simuladores, comparadores, tarjetas de decisión) con las que usted explora escenarios y decide. El pulso animado es la presencia del asistente.</p>
+  </div>
+  <dl>
+    <dt>Dirección</dt><dd>Asistente proactivo · interfaz generativa · voz</dd>
+    <dt>Tipografía</dt><dd>Bricolage Grotesque (titulares) · DM Sans (interfaz)</dd>
+    <dt>Tema</dt><dd>Claro arena, contrastes en tinta oscura, acento coral</dd>
+    <dt>Paleta</dt><dd><div class="sw"><span style="background:#F2EFE8"></span><span style="background:#FFFFFF"></span><span style="background:#17151C"></span><span style="background:#FF5B3A"></span><span style="background:#136F55"></span></div></dd>
+    <dt>Rasgo distintivo</dt><dd>Briefing proactivo, dock de voz siempre presente y respuestas que son herramientas</dd>
+  </dl>
+</header>
+
+<!-- ========== 1. INICIO ========== -->
+<div class="caption"><b>1 · Briefing del día</b><span>El asistente se adelanta: lo urgente, la agenda y lo que ya preparó</span></div>
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="pulse still"><i></i><i></i><i></i><i></i><i></i></div>Corpus</div>
+    <nav class="tabs"><a class="on">Hoy</a><a>Conversaciones</a><a>Análisis</a><a>Documentos</a><a>Agentes</a></nav>
+    <div class="r"><div class="ib"><svg class="i"><use href="#search"/></svg></div><div class="ib"><svg class="i"><use href="#bell"/></svg></div><div class="av">LM</div></div>
+  </header>
+  <div class="brief">
+    <div class="hero">
+      <span class="date">Lunes 21 de diciembre · Grupo Andino S.A.</span>
+      <h2>Buenos días, Laura.<br>Hay <span>una cosa urgente</span> y dos listas para usted.</h2>
+      <p class="lead">Revisé el ERP, 214 documentos nuevos y sus correos de la semana. El margen sigue bajo presión por el contrato de transporte; le preparé opciones.</p>
+      <div class="listen"><span class="btn pri"><svg class="i"><use href="#play"/></svg>Escuchar briefing · 2 min</span><span class="btn">Ver todo</span></div>
+      <div class="today">
+        <h5>Su agenda, con contexto</h5>
+        <div class="ag"><time>10:00</time><div>Comité financiero<small>Le preparé 3 puntos sobre el margen Q3</small></div><span class="chip">Ver notas</span></div>
+        <div class="ag"><time>14:30</time><div>Llamada con Transportes del Valle<small>Contrato TDV-2026-08 · cláusula 7.2 resaltada</small></div><span class="chip">Ver cláusula</span></div>
+        <div class="ag"><time>Jue</time><div>Junta directiva<small>Borrador del informe al 90 %</small></div><span class="chip">Abrir</span></div>
+      </div>
+    </div>
+    <div class="cards">
+      <h5><span>Para usted</span><span>Actualizado 08:05</span></h5>
+      <div class="card hot">
+        <div class="k"><span class="dotc" style="background:var(--cor)"></span>Urgente · margen</div>
+        <h4>El costo logístico de noviembre superó el presupuesto en 14 %</h4>
+        <p>Si sigue así, el margen de diciembre cerraría cerca del 14 %. La ruta Cali–Medellín concentra el 40 % del sobrecosto.</p>
+        <div class="spark"><i style="height:40%"></i><i style="height:42%"></i><i style="height:45%"></i><i style="height:44%"></i><i style="height:48%"></i><i style="height:50%"></i><i class="h" style="height:66%"></i><i class="h" style="height:82%"></i><i class="h" style="height:100%"></i></div>
+        <div class="row"><span class="btn cor">Simular opciones</span><span class="btn">Explicar</span></div>
+      </div>
+      <div class="card">
+        <div class="k"><span class="dotc" style="background:var(--grn)"></span>Listo para revisar</div>
+        <h4>Informe para la junta directiva</h4>
+        <p>4 páginas, 9 fuentes citadas. Solo falta su aprobación para enviarlo.</p>
+        <div class="row"><span class="btn pri">Revisar</span><span class="btn">Pedir cambios</span></div>
+      </div>
+      <div class="card">
+        <div class="k"><span class="dotc" style="background:#8A5A00"></span>Vencimientos</div>
+        <h4>3 contratos con proveedores vencen en enero</h4>
+        <p>Transportes del Valle, Empaques del Sur y Seguridad Andina.</p>
+      </div>
+    </div>
+  </div>
+  <div class="dock"><span class="tx">Pregunte o pida algo…</span><span class="ctx">Toda la empresa</span><div class="ib" style="width:40px;height:40px"><svg class="i"><use href="#plus"/></svg></div><div class="voice"><div class="pulse still"><i></i><i></i><i></i><i></i><i></i></div>Hablar</div></div>
+</div>
+
+<!-- ========== 2. CONVERSACIÓN ========== -->
+<div class="caption"><b>2 · Conversación por voz con respuestas interactivas</b><span>Usted habla; Corpus responde y arma un simulador en la misma conversación</span></div>
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="pulse"><i></i><i></i><i></i><i></i><i></i></div>Corpus</div>
+    <nav class="tabs"><a>Hoy</a><a class="on">Conversaciones</a><a>Análisis</a><a>Documentos</a><a>Agentes</a></nav>
+    <div class="r"><span class="btn"><svg class="i"><use href="#share"/></svg>Compartir</span><div class="av">LM</div></div>
+  </header>
+  <div class="vconv">
+    <div class="stream">
+      <div class="u"><span class="mic"><svg class="i"><use href="#mic"/></svg></span>Si le pongo un tope al ajuste por combustible del contrato con Transportes del Valle, ¿cuánto margen recupero?</div>
+      <div class="a">
+        <div class="who"><div class="pulse still" style="height:16px"><i></i><i></i><i></i><i></i><i></i></div>Corpus</div>
+        <p>Con un tope del <b>3 %</b> mensual recuperaría cerca de <b>1,4 puntos</b> de margen. Le armé un simulador para que pruebe otros valores:</p>
+        <div class="sim">
+          <div class="h"><b>Simulador · contrato de transporte</b><small>Datos: ERP + contrato TDV-2026-08</small></div>
+          <div class="sl"><div class="lb"><span>Tope al ajuste mensual por combustible</span><b class="n">3 %</b></div><div class="track"><i style="width:30%"></i><em style="left:30%"></em></div></div>
+          <div class="sl"><div class="lb"><span>Volumen de envíos en diciembre</span><b class="n">+8 %</b></div><div class="track"><i style="width:58%"></i><em style="left:58%"></em></div></div>
+          <div class="res n">
+            <div><small>Margen proyectado diciembre</small><b>16,5 %</b><br><em>+1,4 pp</em></div>
+            <div><small>Ahorro anual</small><b>2,3 M</b><br><em>USD</em></div>
+            <div><small>Probabilidad de aceptación</small><b>Media</b><br><em style="color:var(--tx-3)">según historial</em></div>
+          </div>
+        </div>
+        <p style="margin-top:12px">Ya tienen la llamada a las 14:30. ¿Quiere que le prepare los argumentos con estas cifras<span class="cur"></span></p>
+        <div class="row" style="margin-top:10px"><span class="chip">Sí, prepara los argumentos</span><span class="chip">Comparar con otros proveedores</span><span class="chip">Enviar a Compras</span></div>
+      </div>
+    </div>
+    <aside class="side">
+      <div class="voicecard">
+        <div class="bigwave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <b>Corpus está hablando</b>
+        <small>Puede interrumpir en cualquier momento</small>
+        <div class="row"><span class="btn"><svg class="i"><use href="#pause"/></svg>Pausar</span><span class="btn"><svg class="i"><use href="#x"/></svg>Terminar voz</span></div>
+      </div>
+      <div class="src">
+        <h5>De dónde sale</h5>
+        <div class="s"><div class="ic"><svg class="i"><use href="#doc"/></svg></div><div>Contrato TDV-2026-08.pdf<small>Cláusula 7.2 · ajuste mensual</small></div></div>
+        <div class="s"><div class="ic"><svg class="i"><use href="#db"/></svg></div><div>ERP · costos logísticos<small>Julio a noviembre · en vivo</small></div></div>
+        <div class="s"><div class="ic"><svg class="i"><use href="#doc"/></svg></div><div>Historial de negociaciones<small>4 renegociaciones con este proveedor</small></div></div>
+      </div>
+      <div class="src">
+        <h5>Contexto que Corpus está usando</h5>
+        <div class="s"><div class="ic"><svg class="i"><use href="#cal"/></svg></div><div>Llamada con TDV hoy a las 14:30<small>De su calendario</small></div></div>
+      </div>
+    </aside>
+  </div>
+  <div class="dock"><span class="tx">Escuchando… diga «Corpus» para interrumpir</span><span class="ctx">Contrato TDV</span><div class="voice"><div class="pulse"><i></i><i></i><i></i><i></i><i></i></div>En voz</div><div class="send"><svg class="i"><use href="#up"/></svg></div></div>
+</div>
+
+<!-- ========== 3. ANÁLISIS ========== -->
+<div class="caption"><b>3 · Análisis generativo para decidir</b><span>Una pregunta abierta se convierte en un lienzo de opciones, riesgos y una recomendación</span></div>
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="pulse still"><i></i><i></i><i></i><i></i><i></i></div>Corpus</div>
+    <nav class="tabs"><a>Hoy</a><a>Conversaciones</a><a class="on">Análisis</a><a>Documentos</a><a>Agentes</a></nav>
+    <div class="r"><span class="btn"><svg class="i"><use href="#share"/></svg>Compartir</span><span class="btn pri"><svg class="i"><use href="#report"/></svg>Convertir en informe</span><div class="av">LM</div></div>
+  </header>
+  <div class="gen">
+    <div class="q"><h2>«¿Cómo recupero el margen antes del cierre?»<br><span>Corpus armó este lienzo con 9 fuentes</span></h2><div class="row"><span class="chip">Q4 2026</span><span class="chip">Todas las unidades</span></div></div>
+    <div class="w big" style="grid-column:span 3"><span class="tag">Situación</span><div class="h"><b>Margen operativo</b><span>Q3</span></div><b class="n">15,1 %</b><small>−3,3 pp frente a Q2 · meta anual 17 %</small>
+      <svg viewBox="0 0 220 70" width="100%" height="70" style="margin-top:10px"><polyline fill="none" stroke="#17151C" stroke-width="2" points="0,30 27,26 54,24 81,22 108,20 135,24 162,38 189,52 216,58"/><line x1="0" y1="14" x2="220" y2="14" stroke="#136F55" stroke-dasharray="4 4"/><text x="0" y="10" font-family="DM Sans" font-size="10" fill="#136F55">meta 17 %</text><circle cx="216" cy="58" r="4" fill="#FF5B3A"/></svg>
+    </div>
+    <div class="w" style="grid-column:span 5"><span class="tag">Opciones comparadas</span><div class="h"><b>Palancas de recuperación</b><span>impacto en Q4</span></div>
+      <div class="opt best"><div>Tope al ajuste por combustible<small>Renegociar cláusula 7.2 con TDV</small></div><span class="rk">Riesgo bajo</span><span class="v n">+1,4 pp</span></div>
+      <div class="opt"><div>Reducir devoluciones de Hogar<small>Control de calidad en planta 2</small></div><span class="rk m">Riesgo medio</span><span class="v n">+0,5 pp</span></div>
+      <div class="opt"><div>Revisar descuento a Cliente Norte<small>Pone en riesgo el 31 % de las ventas</small></div><span class="rk h">Riesgo alto</span><span class="v n">+0,4 pp</span></div>
+    </div>
+    <div class="w dec" style="grid-column:span 4"><span class="tag" style="background:var(--ink);color:#B8B2C0;border-color:#2E2B35">Recomendación</span><div class="h"><b>Empezar por el contrato de transporte</b><span>Confianza alta</span></div>
+      <p>Es la palanca con más impacto y menos riesgo. Combinada con el control de devoluciones, el margen llegaría a 17,0 % en el primer trimestre de 2027.</p>
+      <ul><li><svg class="i"><use href="#check"/></svg>Hoy 14:30: proponer tope del 3 % a TDV</li><li><svg class="i"><use href="#check"/></svg>Semana 1: plan de calidad con planta 2</li><li><svg class="i"><use href="#check"/></svg>Mantener el descuento de Cliente Norte</li></ul>
+      <div class="row"><span class="btn cor">Crear plan de acción</span><span class="btn">Ver fuentes</span></div>
+    </div>
+    <div class="w" style="grid-column:span 7"><span class="tag">Proyección</span><div class="h"><b>Margen proyectado por escenario</b><div class="lg n"><span><i style="background:#FF5B3A"></i>Recomendado · 17,0 %</span><span><i style="background:#17151C"></i>Solo TDV · 16,5 %</span><span><i style="background:#B5AFA4"></i>Sin acción · 13,8 %</span></div></div>
+      <svg viewBox="0 0 640 150" width="100%" height="150">
+        <g stroke="#EEEAE2"><line x1="30" y1="15" x2="640" y2="15"/><line x1="30" y1="60" x2="640" y2="60"/><line x1="30" y1="105" x2="640" y2="105"/></g>
+        <g font-family="DM Sans" font-size="10" fill="#716C78"><text x="0" y="19">18</text><text x="0" y="64">16</text><text x="0" y="109">14</text><text x="40" y="140">sep</text><text x="160" y="140">oct</text><text x="280" y="140">nov</text><text x="400" y="140">dic</text><text x="520" y="140">ene</text><text x="610" y="140">mar</text></g>
+        <polyline fill="none" stroke="#B5AFA4" stroke-width="2" stroke-dasharray="5 4" points="48,62 168,74 288,90 408,104 528,110 628,116"/>
+        <polyline fill="none" stroke="#17151C" stroke-width="2" points="48,62 168,74 288,90 408,70 528,56 628,50"/>
+        <polyline fill="none" stroke="#FF5B3A" stroke-width="2.6" points="48,62 168,74 288,90 408,62 528,40 628,28"/>
+      </svg>
+    </div>
+    <div class="w" style="grid-column:span 5"><span class="tag">Riesgos a vigilar</span><div class="h"><b>Qué podría salir mal</b><span>detectado en documentos</span></div>
+      <div class="opt"><div>TDV rechaza el tope<small>En 2024 aceptó un ajuste similar tras 3 semanas</small></div><span class="rk m">Medio</span><span></span></div>
+      <div class="opt"><div>Precio del combustible sube más del 10 %<small>Proyección del gremio de transporte</small></div><span class="rk m">Medio</span><span></span></div>
+    </div>
+  </div>
+  <div class="dock"><span class="tx">Pregunte sobre este lienzo o pida otra opción…</span><span class="ctx">Recuperar margen Q4</span><div class="voice"><div class="pulse still"><i></i><i></i><i></i><i></i><i></i></div>Hablar</div><div class="send"><svg class="i"><use href="#up"/></svg></div></div>
+</div>
+</body>
+</html>

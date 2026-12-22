@@ -1,0 +1,84 @@
+// Server datetimes are naive UTC ("2026-12-21T14:03:00.123456"): mark them as UTC before parsing.
+export function parseUtc(value: string): Date {
+  return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`)
+}
+
+const dateTime = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' })
+const relative = new Intl.RelativeTimeFormat('es', { numeric: 'auto' })
+
+export function formatDateTime(value: string | null): string {
+  return value ? dateTime.format(parseUtc(value)) : '—'
+}
+
+export function formatRelative(value: string | null): string {
+  if (!value) return '—'
+  const diff = (parseUtc(value).getTime() - Date.now()) / 1000
+  const abs = Math.abs(diff)
+  if (abs < 60) return 'hace un momento'
+  if (abs < 3600) return relative.format(Math.round(diff / 60), 'minute')
+  if (abs < 86400) return relative.format(Math.round(diff / 3600), 'hour')
+  return relative.format(Math.round(diff / 86400), 'day')
+}
+
+export function describeDevice(ua: string | null): string {
+  if (!ua) return 'Dispositivo desconocido'
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox'
+    : /Safari\//.test(ua) ? 'Safari' : 'Navegador'
+  const os = /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android'
+    : /iPhone|iPad/.test(ua) ? 'iOS' : /Linux/.test(ua) ? 'Linux' : 'sistema desconocido'
+  return `${browser} en ${os}`
+}
+
+const ACTIONS: Record<string, string> = {
+  'auth.login': 'Inicio de sesión',
+  'auth.mfa': 'Verificación en dos pasos',
+  'auth.logout': 'Cierre de sesión',
+  'auth.refresh': 'Renovación de sesión',
+  'auth.password_change': 'Cambio de contraseña',
+  'authz.check': 'Acceso a un recurso',
+  'sessions.revoke': 'Cierre de una sesión',
+  'sessions.revoke_others': 'Cierre de otras sesiones',
+  'sessions.admin_revoke': 'Cierre de sesiones por un administrador',
+  'mfa.setup_started': 'Configuración de verificación en dos pasos',
+  'mfa.enabled': 'Verificación en dos pasos activada',
+  'mfa.disabled': 'Verificación en dos pasos desactivada',
+  'mfa.disable': 'Intento de desactivar la verificación en dos pasos',
+  'mfa.recovery_codes_regenerated': 'Nuevos códigos de recuperación',
+  'users.add': 'Alta de usuario',
+  'users.update': 'Cambio en un usuario',
+  'users.password_reset': 'Restablecimiento de contraseña',
+  'users.manage_denied': 'Intento de modificar a un usuario con más privilegios',
+  'departments.create': 'Creación de departamento',
+  'org.bootstrap': 'Creación de la organización',
+}
+
+export function actionLabel(action: string): string {
+  return ACTIONS[action] ?? action
+}
+
+export const OUTCOME_LABEL = { success: 'Correcto', failure: 'Fallido', denied: 'Denegado' } as const
+
+const EVENTS: Record<string, string> = {
+  account_locked: 'Cuenta bloqueada por intentos fallidos',
+  refresh_token_reuse: 'Posible robo de sesión (token reutilizado)',
+  ip_rate_limited: 'Demasiados intentos desde una conexión',
+  admin_password_reset: 'Contraseña restablecida por un administrador',
+  mfa_disabled: 'Verificación en dos pasos desactivada',
+}
+
+export function eventLabel(type: string): string {
+  return EVENTS[type] ?? type
+}
+
+export const SEVERITY_LABEL = { low: 'Baja', medium: 'Media', high: 'Alta', critical: 'Crítica' } as const
+
+const ROLES: Record<string, string> = {
+  owner: 'Propietario',
+  admin: 'Administrador',
+  security_officer: 'Oficial de seguridad',
+  member: 'Miembro',
+}
+
+export function roleLabel(key: string): string {
+  return ROLES[key] ?? key
+}

@@ -1,0 +1,60 @@
+# Runs the full verification suite: backend tests, static security analysis,
+# dependency audits, frontend type-check/build and a secret scan of the source tree.
+#   -Quick  skips the slow MFA tests (they wait for TOTP time steps)
+param([switch]$Quick)
+. (Join-Path $PSScriptRoot '_common.ps1')
+$ErrorActionPreference = 'Continue'
+
+$backend = Join-Path $ProjectRoot 'backend'
+$frontend = Join-Path $ProjectRoot 'frontend'
+$venvPy = Join-Path $backend '.venv\Scripts\python.exe'
+$results = [ordered]@{}
+
+if (-not (Test-PortOpen $MySqlPort)) { & (Join-Path $PSScriptRoot 'start-mysql.ps1') }
+
+Push-Location $backend
+try {
+    Write-Step 'pytest (corpus_ai_test)'
+    $pyArgs = @('-m', 'pytest', '-q')
+    if ($Quick) { $pyArgs += @('--deselect', 'tests/test_mfa.py') }
+    & $venvPy @pyArgs
+    $results['pytest'] = $LASTEXITCODE
+
+    Write-Step 'bandit (static security analysis)'
+    & $venvPy -m bandit -q -r app
+    $results['bandit'] = $LASTEXITCODE
+
+    Write-Step 'pip-audit (known vulnerabilities in Python dependencies)'
+    & $venvPy -m pip_audit -r requirements.txt
+    $results['pip-audit'] = $LASTEXITCODE
+} finally { Pop-Location }
+
+Push-Location $frontend
+try {
+    Write-Step 'npm audit'
+    & npm audit --audit-level=low
+    $results['npm-audit'] = $LASTEXITCODE
+
+    Write-Step 'frontend lint + type-check + build'
+    & npm run lint
+    $results['lint'] = $LASTEXITCODE
+    & npm run build
+    $results['build'] = $LASTEXITCODE
+} finally { Pop-Location }
+
+Write-Step 'secret scan (tracked source files)'
+$patterns = @('-----BEGIN [A-Z ]*PRIVATE KEY-----', 'JWT_SECRET\s*=\s*\S{20,}', 'MYSQL_PASSWORD\s*=\s*\S{8,}',
+              'DATA_ENCRYPTION_KEYS\s*=\s*\w+:\S{20,}', 'sk-[A-Za-z0-9]{20,}', 'AKIA[0-9A-Z]{16}')
+$skip = '\\(\.venv|node_modules|dist|\.git|__pycache__|\.pytest_cache)\\'
+$hits = Get-ChildItem -Path $ProjectRoot -Recurse -File -Exclude '.env' |
+    Where-Object { $_.FullName -notmatch $skip -and $_.Length -lt 2MB } |
+    Select-String -Pattern $patterns -List
+if ($hits) { $hits | ForEach-Object { Write-Warn2 "$($_.Path):$($_.LineNumber)" }; $results['secret-scan'] = 1 }
+else { $results['secret-scan'] = 0 }
+
+Write-Host ''
+$failed = 0
+foreach ($k in $results.Keys) {
+    if ($results[$k] -eq 0) { Write-Ok $k } else { Write-Warn2 "$k FAILED"; $failed++ }
+}
+if ($failed -gt 0) { exit 1 }

@@ -1,0 +1,101 @@
+"""Application settings, loaded from backend/.env (never committed)."""
+
+from __future__ import annotations
+
+import base64
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    environment: Literal["development", "test", "production"] = "development"
+    app_name: str = "CORPUS AI"
+
+    # MySQL (credentials created by scripts/setup-mysql.ps1)
+    mysql_host: str = "localhost"
+    mysql_port: int = 3306
+    mysql_database: str = "corpus_ai"
+    mysql_test_database: str = "corpus_ai_test"
+    mysql_ssl_ca: str
+    mysql_app_user: str
+    mysql_app_password: SecretStr
+    mysql_migrator_user: str
+    mysql_migrator_password: SecretStr
+    mysql_reader_user: str
+    mysql_reader_password: SecretStr
+    use_test_database: bool = False
+
+    # Tokens
+    jwt_secret: SecretStr
+    jwt_issuer: str = "corpus-ai"
+    jwt_audience: str = "corpus-ai-web"
+    access_token_minutes: int = 10
+    mfa_challenge_minutes: int = 5
+    refresh_idle_hours: int = 12
+    session_max_days: int = 7
+
+    # Field encryption keyring: "kid:base64key,kid2:base64key". First one encrypts.
+    data_encryption_keys: SecretStr
+
+    # Cookies / web
+    cookie_secure: bool = True
+    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    max_body_bytes: int = 1_048_576
+
+    # Brute-force protection
+    login_max_failures: int = 5
+    lockout_base_seconds: int = 60
+    lockout_max_seconds: int = 3600
+    ip_login_limit: int = 20
+    ip_login_window_seconds: int = 300
+
+    @field_validator("jwt_secret")
+    @classmethod
+    def _jwt_secret_strength(cls, v: SecretStr) -> SecretStr:
+        if len(v.get_secret_value()) < 64:
+            raise ValueError("JWT_SECRET must have at least 64 characters")
+        return v
+
+    @field_validator("data_encryption_keys")
+    @classmethod
+    def _keys_valid(cls, v: SecretStr) -> SecretStr:
+        parse_keyring(v.get_secret_value())
+        return v
+
+    @property
+    def active_database(self) -> str:
+        return self.mysql_test_database if self.use_test_database else self.mysql_database
+
+    def keyring(self) -> dict[str, bytes]:
+        return parse_keyring(self.data_encryption_keys.get_secret_value())
+
+    def active_key_id(self) -> str:
+        return self.data_encryption_keys.get_secret_value().split(",")[0].split(":")[0].strip()
+
+
+def parse_keyring(raw: str) -> dict[str, bytes]:
+    keys: dict[str, bytes] = {}
+    for part in raw.split(","):
+        kid, _, b64 = part.strip().partition(":")
+        if not kid or not b64:
+            raise ValueError("DATA_ENCRYPTION_KEYS must look like 'kid:base64key[,kid:base64key]'")
+        key = base64.b64decode(b64)
+        if len(key) != 32:
+            raise ValueError(f"Encryption key '{kid}' must be 32 bytes (AES-256)")
+        keys[kid] = key
+    return keys
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]
