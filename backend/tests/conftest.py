@@ -11,6 +11,7 @@ import tempfile  # noqa: E402
 
 # Encrypted originals go to a throwaway folder, never to the real storage.
 os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="corpus-test-storage-")
+os.environ["BACKUP_DIR"] = tempfile.mkdtemp(prefix="corpus-test-backups-")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -37,14 +38,23 @@ TABLES = ["membership_roles", "role_permissions", "refresh_tokens", "mfa_recover
           "meeting_jobs", "meeting_documents", "meeting_reports", "meeting_items", "meeting_segments",
           "meeting_files", "meeting_consents", "meeting_participants", "meeting_access", "meetings",
           "meeting_policies", "meeting_imports", "connector_oauth_states", "meeting_connections",
-          "meeting_connectors"]
+          "meeting_connectors", "incident_entries", "security_incidents", "privacy_requests", "backup_records"]
 
 _migrator = make_engine("migrator", get_settings().mysql_test_database)
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "nodb: the test never reaches the database (skips the table cleanup)")
+
+
 @pytest.fixture(autouse=True)
-def clean_db():
+def clean_db(request):
     assert get_settings().active_database.endswith("_test"), "refusing to run tests on a non-test database"
+    if request.node.get_closest_marker("nodb"):
+        # Requests rejected before reaching the database (no session / no CSRF): skip the slow TRUNCATE.
+        limiter.reset()
+        yield
+        return
     # TRUNCATE (migrator account) bypasses the append-only triggers, which is fine for test isolation.
     with _migrator.begin() as conn:
         conn.execute(text("SET FOREIGN_KEY_CHECKS=0"))

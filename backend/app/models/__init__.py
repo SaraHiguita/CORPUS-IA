@@ -7,12 +7,13 @@ from app.models.connectors import ConnectorOAuthState, MeetingConnection, Meetin
 from app.models.documents import Document, DocumentChunk
 from app.models.identity import (Department, Membership, Organization, Permission, Role, User,
                                  membership_roles, role_permissions)
+from app.models.operations import BackupRecord, IncidentEntry, PrivacyRequest, SecurityIncident
 from app.models.meetings import (Meeting, MeetingAccess, MeetingConsent, MeetingDocument, MeetingFile, MeetingItem,
                                  MeetingJob, MeetingParticipant, MeetingPolicy, MeetingReport, MeetingSegment)
 from app.models.sessions import MfaRecoveryCode, RefreshToken, UserSession
 
 __all__ = [
-    "Agent", "AgentApproval", "AgentExecution", "AgentStep", "AiUsage", "Analysis", "AuditLog", "Base", "ChatMessage", "Conversation", "Dataset", "DatasetRow",
+    "Agent", "AgentApproval", "BackupRecord", "IncidentEntry", "PrivacyRequest", "SecurityIncident", "AgentExecution", "AgentStep", "AiUsage", "Analysis", "AuditLog", "Base", "ChatMessage", "Conversation", "Dataset", "DatasetRow",
     "Department", "Document", "DocumentChunk", "Indicator",
     "ConnectorOAuthState", "Meeting", "MeetingAccess", "MeetingConnection", "MeetingConnector", "MeetingImport", "MeetingConsent", "MeetingDocument", "MeetingFile", "MeetingItem", "MeetingJob",
     "MeetingParticipant", "MeetingPolicy", "MeetingReport", "MeetingSegment",

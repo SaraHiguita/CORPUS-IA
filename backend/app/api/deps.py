@@ -91,6 +91,8 @@ def get_auth(request: Request, db: Session = Depends(get_db)) -> AuthContext:
             or membership is None or membership.status != "active"):
         raise unauthorized()
 
+    # Read by the security middleware (resource-probing detection); never sent to the client.
+    request.state.auth_user, request.state.auth_org = user.id, org.id
     if (now - session.last_seen_at).total_seconds() > 60:
         session.last_seen_at = now
         db.commit()

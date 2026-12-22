@@ -24,6 +24,7 @@ PERMISSIONS: dict[str, str] = {
     "meetings:use": "Crear reuniones propias y trabajar en las reuniones compartidas con usted",
     "meetings:manage": "Configurar la conservación de reuniones y ver sus metadatos (nunca su contenido)",
     "integrations:manage": "Configurar las integraciones con Teams, Google Meet y Zoom de la organización",
+    "privacy:manage": "Atender las solicitudes de privacidad (consultas, correcciones y eliminaciones) de las personas",
 }
 
 # Every system role can use the assistant, analytics, agents and meetings, and upload its own
@@ -41,7 +42,7 @@ SYSTEM_ROLES: dict[str, dict] = {
         "description": "Gestiona usuarios, departamentos, documentos y consulta auditoría.",
         "permissions": ["users:read", "users:manage", "roles:read", "departments:manage",
                         "audit:read", "security:read", "documents:manage", "datasets:manage", "agents:manage",
-                        "meetings:manage", "integrations:manage", *_BASE],
+                        "meetings:manage", "integrations:manage", "privacy:manage", *_BASE],
     },
     "security_officer": {
         "name": "Oficial de seguridad",

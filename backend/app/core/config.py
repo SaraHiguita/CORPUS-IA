@@ -35,6 +35,17 @@ class Settings(BaseSettings):
     mysql_reader_user: str
     mysql_reader_password: SecretStr
     use_test_database: bool = False
+    # Backups (phase 8, created by scripts/setup-backup.ps1). Optional: without them backups are off.
+    mysql_backup_user: str | None = None
+    mysql_backup_password: SecretStr | None = None
+    mysql_restore_user: str | None = None
+    mysql_restore_password: SecretStr | None = None
+    mysql_restore_database: str = "corpus_ai_restore"
+    mysql_bin_dir: Path = Path(r"C:\Program Files\MySQL\MySQL Server 8.4\bin")
+    backup_encryption_key: SecretStr | None = None
+    backup_dir: Path = Path(os.environ.get("LOCALAPPDATA", str(BACKEND_DIR))) / "CorpusAI" / "backups"
+    backup_keep_days: int = 30      # verified backups older than this are deleted...
+    backup_min_keep: int = 7        # ...but never fewer than this many verified ones
 
     # Tokens
     jwt_secret: SecretStr
@@ -120,6 +131,13 @@ class Settings(BaseSettings):
     @classmethod
     def _keys_valid(cls, v: SecretStr) -> SecretStr:
         parse_keyring(v.get_secret_value())
+        return v
+
+    @field_validator("backup_encryption_key")
+    @classmethod
+    def _backup_key_valid(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is not None and len(base64.b64decode(v.get_secret_value())) != 32:
+            raise ValueError("BACKUP_ENCRYPTION_KEY must be 32 bytes in base64 (AES-256)")
         return v
 
     @property

@@ -4,6 +4,9 @@
     python -m app.cli verify-audit
     python -m app.cli stt-download      # installs the local transcription model (phase 6)
     python -m app.cli apply-retention   # applies the meeting retention policies now
+    python -m app.cli backup            # encrypted backup + restore verification (phase 8)
+    python -m app.cli backup-verify <id> | backup-list | backup-prune
+    python -m app.cli backup-restore --file <ruta.cbk> --confirm "RESTAURAR corpus_ai"
 
 ``bootstrap`` creates the first organization and its owner. The owner receives a
 temporary password, shown once, and must change it at first login.
@@ -95,6 +98,46 @@ def apply_retention() -> int:
     return 0
 
 
+def _backup_cmd(a) -> int:
+    from pathlib import Path
+
+    from app.ops import backup
+    try:
+        if a.cmd == "backup":
+            rec = backup.create(a.trigger, verify_after=not a.no_verify)
+            print(f"Respaldo {rec.id}: {rec.status} ({rec.tables} tablas, {rec.rows} filas, {rec.files} archivos)")
+            if rec.verify_details:
+                print("Verificacion: " + ", ".join(f"{k}={v}" for k, v in rec.verify_details.items()))
+            return 0 if rec.status in ("verificada", "creada") else 2
+        if a.cmd == "backup-verify":
+            rec = backup.verify(a.id)
+            print("Respaldo verificado: " + ", ".join(f"{k}={v}" for k, v in (rec.verify_details or {}).items()))
+            return 0
+        if a.cmd == "backup-prune":
+            print(f"Respaldos eliminados: {backup.prune()['deleted']}")
+            return 0
+        if a.cmd == "backup-list":
+            db = get_sessionmaker()()
+            try:
+                from sqlalchemy import select
+
+                from app.models import BackupRecord
+                backup.sync_register(db)
+                for r in db.scalars(select(BackupRecord).order_by(BackupRecord.created_at.desc()).limit(50)):
+                    print(f"{r.id}  {r.created_at:%Y-%m-%d %H:%M}  {r.status:<10} {r.database_name:<16} {r.filename}")
+            finally:
+                db.close()
+            return 0
+        if a.cmd == "backup-restore":
+            res = backup.restore(Path(a.file), a.confirm)
+            print("Restauracion completada: " + ", ".join(f"{k}={v}" for k, v in res.items()))
+            return 0
+    except backup.BackupError as exc:
+        print(f"ERROR [{exc.code}]: {exc}", file=sys.stderr)
+        return 2
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="corpus")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -107,7 +150,19 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("verify-audit")
     sub.add_parser("stt-download")
     sub.add_parser("apply-retention")
+    bk = sub.add_parser("backup")
+    bk.add_argument("--trigger", default="manual", choices=["manual", "programada"])
+    bk.add_argument("--no-verify", action="store_true", help="no restaurar en la base de prueba (no recomendado)")
+    bv = sub.add_parser("backup-verify")
+    bv.add_argument("id")
+    sub.add_parser("backup-prune")
+    sub.add_parser("backup-list")
+    br = sub.add_parser("backup-restore")
+    br.add_argument("--file", required=True)
+    br.add_argument("--confirm", required=True, help='frase exacta: "RESTAURAR <base de datos>"')
     a = p.parse_args(argv)
+    if a.cmd.startswith("backup"):
+        return _backup_cmd(a)
     if a.cmd == "bootstrap":
         bootstrap(a.org_name, a.org_slug, a.email, a.name)
     elif a.cmd == "sync-roles":

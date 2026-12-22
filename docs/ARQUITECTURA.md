@@ -146,13 +146,14 @@ Pytest contra la base `corpus_ai_test` (MySQL real, no SQLite, para probar el mi
 | 8 Seguridad avanzada | Pruebas adversariales, restauración de respaldos verificada, procedimiento de incidentes |
 | 9 Producto completo | Centro de seguridad, administración e informes completos; documentación |
 
-**Estado (22-12-2026).** Las fases 1 a 7 están implementadas. Falta lo siguiente:
+**Estado (22-12-2026).** Las fases 1 a 8 están implementadas. Falta lo siguiente:
 - **Fase 2:** la prueba con un proveedor de IA real; el proveedor se elegirá al final del proyecto.
 - **Fase 3:** el OCR, porque no hay un motor instalado. Los PDF escaneados quedan en el estado `no_text`.
 - **Fase 4:** las preguntas en lenguaje natural y las recomendaciones con IA, que dependen del mismo proveedor.
 - **Fase 5:** que los agentes trabajen de verdad con un modelo; también depende del proveedor. Hasta entonces, cada tarea termina con «proveedor no configurado».
 - **Fase 6:** la transcripción local funciona y está probada con audio real. El análisis con IA (propuestas de temas, decisiones y compromisos) y el chat de la reunión dependen del proveedor; hasta entonces terminan con «proveedor no configurado» y no guardan nada. 
 - **Fase 7:** los conectores con Teams, Google Meet y Zoom están construidos y probados contra respuestas simuladas con la forma de la documentación oficial, pero **no se han probado con cuentas reales** (no hay aplicaciones registradas ni cuentas de prueba). Ninguno se declara funcional: la interfaz los muestra «sin verificar» hasta que una llamada real a la plataforma tenga éxito. El procesamiento en tiempo real durante la reunión no se implementó (ver 11f).
+- **Fase 8:** respaldos cifrados con restauración verificada, gestión de incidentes, detección, centro de seguridad, derechos de los titulares y pruebas de penetración automatizadas sobre todas las rutas. Las pruebas adversariales cubren los controles alrededor del modelo; falta medir la reacción de un modelo real ante inyecciones (depende del proveedor). Sin copia fuera del equipo automatizada (ver 11g).
 
 El detalle está en [REGISTRO.md](REGISTRO.md).
 
@@ -276,9 +277,28 @@ Administrador (integrations:manage)                         Persona (meetings:us
 - **Errores:** 401 de la plataforma o refresh rechazado ⇒ la conexión pasa a «expirada» y se pide reconectar; 403 ⇒ `platform_permission` con el código de la plataforma (por ejemplo `GraphAccessToTranscriptsDisabled`); 404, 429, 5xx, tiempo agotado y fallo de red tienen códigos propios. Cada fallo se audita sin contenido.
 - **Prueba real:** `last_success_at` (importación correcta) y `last_check_*` («Comprobar con mi cuenta» del administrador) solo cambian tras una respuesta real de la plataforma. Mientras estén vacíos, la interfaz muestra «Sin verificar».
 - **Proveedor intercambiable:** el resto del sistema solo conoce `MeetingConnector` (`connectors/base.py`); una plataforma nueva es un adaptador más en el registro.
+
+## 11g. Seguridad avanzada y operación (fase 8)
+
+| Pieza | Dónde | Notas |
+|---|---|---|
+| Respaldos cifrados | `backend/app/ops/container.py`, `backend/app/ops/backup.py`, `scripts/backup.ps1` | AES-256-GCM por bloques autenticados (posición + cabecera + marca final); `mysqldump` con la cuenta de solo lectura `corpus_backup`; sin archivos temporales en claro. Procedimiento en [RESPALDOS.md](RESPALDOS.md) |
+| Verificación por restauración | `backup.check_container` | Carga real en `corpus_ai_restore` con `corpus_restore` (solo puede tocar esa base), compara filas, recalcula la cadena de auditoría, descifra archivos y campos. Solo entonces «verificada» |
+| Registro de respaldos | `backup_records` + `.json` adjunto | Sin borrados (trigger); depuración marca «eliminada». Tras una restauración el registro se reconstruye desde los `.json` |
+| Incidentes | `services/security.py`, `api/routes_security.py` | Etapas que solo avanzan; cierre bloqueado sin contención, causa raíz, medidas, verificación y decisión de notificación; línea de tiempo de solo anexado y cifrada. [INCIDENTES.md](INCIDENTES.md) |
+| Contención | `security.contain` | Cerrar sesiones, suspender (reutiliza las reglas antiescalada de `update_member`), revocar conexiones de Teams/Meet/Zoom |
+| Detección | `security.run_detection` (cada hora en el ciclo de mantenimiento y bajo demanda) | Umbrales sobre la auditoría de la última hora; eventos `detection.*` deduplicados. Sondeo de identificadores en el middleware (`resource_probing`) |
+| Centro de seguridad | `GET /api/admin/security/overview` | MFA, sesiones, eventos por severidad, incidentes abiertos, cadena de auditoría (verificación cacheada 10 min), estado de respaldos (solo metadatos), retención |
+| Derechos de los titulares | `services/privacy.py` | Exportación JSON de los propios datos; solicitudes con vencimiento (Ley 1581: 10/15 días hábiles, sin festivos) atendidas con `privacy:manage`. [PRIVACIDAD.md](PRIVACIDAD.md) |
+| Pruebas | `tests/test_pentest.py`, `test_ai_adversarial.py`, `test_security_ops.py`, `test_backup.py` | Matriz completa en [SEGURIDAD.md](SEGURIDAD.md) |
+
+Claves: `BACKUP_ENCRYPTION_KEY` es independiente de `DATA_ENCRYPTION_KEYS`; ninguna viaja en el
+respaldo. Sin ambas, un respaldo no se puede usar: deben custodiarse fuera del servidor.
 ## Limitaciones conocidas
 
 - El limitador de intentos por IP vive en memoria: correcto para una sola instancia; con varias se debe mover a almacenamiento compartido.
 - El certificado TLS de MySQL es autogenerado: se valida la CA, pero no el nombre del host.
 - La recuperación de cuenta por correo requiere configurar SMTP. Mientras no esté configurado, la recuperación la hace un administrador de la organización (queda auditada).
 - Cumplimiento normativo (Ley 1581 de 2012 y otras): el diseño lo facilita, pero no se declara cumplimiento sin una evaluación legal.
+- Detección por umbrales simples: produce falsos positivos y no ve ataques lentos; los umbrales se ajustan en `services/security.py`.
+- Respaldos solo en el mismo equipo; la copia externa es manual (ver RESPALDOS.md §5).

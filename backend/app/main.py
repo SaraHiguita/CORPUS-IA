@@ -10,13 +10,13 @@ from sqlalchemy import text
 
 from app.agents import runtime
 from app.api import (routes_admin, routes_agents, routes_analytics, routes_auth, routes_chat, routes_documents,
-                     routes_connectors, routes_me, routes_meetings)
+                     routes_connectors, routes_me, routes_meetings, routes_security)
 from app.core.config import get_settings
 from app.core.errors import AppError, install_error_handlers
 from app.core.middleware import SecurityMiddleware
 from app.db.session import get_engine, get_sessionmaker
 from app.meetings import jobs
-from app.services import meetings
+from app.services import meetings, security
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -35,6 +35,13 @@ def _retention_loop(stop: threading.Event) -> None:
                 log.info("retention applied %s", totals)
         except Exception as exc:  # noqa: BLE001 - keep the loop alive; retry next hour
             log.error("retention failed type=%s", type(exc).__name__)
+        finally:
+            db.close()
+        db = get_sessionmaker()()
+        try:
+            security.run_detection(db)       # suspicious-activity rules over the last hour (phase 8)
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger("corpus.security").error("detection failed type=%s", type(exc).__name__)
         finally:
             db.close()
         stop.wait(RETENTION_INTERVAL_SECONDS)
@@ -87,7 +94,8 @@ def create_app() -> FastAPI:
 
     for r in (health, routes_auth.router, routes_me.router, routes_admin.router, routes_chat.router,
               routes_chat.admin, routes_documents.router, routes_analytics.router, routes_agents.router,
-              routes_meetings.router, routes_meetings.admin, routes_connectors.router, routes_connectors.admin):
+              routes_meetings.router, routes_meetings.admin, routes_connectors.router, routes_connectors.admin,
+              routes_security.router, routes_security.me, routes_security.privacy_admin):
         app.include_router(r)
 
     # Same-origin in practice (Vite proxy / reverse proxy); CORS kept explicit and narrow.

@@ -5,11 +5,13 @@ import { useAuth } from '../context/auth'
 import { useToast } from '../context/toast'
 import { errorMessage, useApi } from '../hooks/useApi'
 import { api } from '../services/api'
-import type { AiSettings, AuditEntry, Department, Member, Page, Role, SecurityEventEntry, UsageRow } from '../types/api'
-import { actionLabel, eventLabel, formatDateTime, formatNumber, formatRelative, OUTCOME_LABEL, roleLabel, SEVERITY_LABEL } from '../utils/format'
+import type { AiSettings, AuditEntry, Department, Member, Page, Role, UsageRow } from '../types/api'
+import { actionLabel, formatDateTime, formatNumber, formatRelative, OUTCOME_LABEL, roleLabel } from '../utils/format'
 import { AgentsAdminTab } from './admin/AgentsAdmin'
 import { IntegrationsAdminTab } from './admin/IntegrationsAdmin'
 import { MeetingsAdminTab } from './admin/MeetingsAdmin'
+import { PrivacyAdminTab } from './admin/PrivacyAdmin'
+import { SecurityAdminTab } from './admin/SecurityAdmin'
 
 const PERMISSION_LABEL: Record<string, string> = {
   'org:manage': 'Administrar la organización',
@@ -19,7 +21,7 @@ const PERMISSION_LABEL: Record<string, string> = {
   'departments:manage': 'Gestionar departamentos',
   'audit:read': 'Consultar auditoría',
   'security:read': 'Ver eventos de seguridad',
-  'security:manage': 'Gestionar seguridad (cerrar sesiones)',
+  'security:manage': 'Gestionar seguridad: incidentes, contención y cierre de sesiones',
   'ai:use': 'Usar el asistente',
   'ai:configure': 'Autorizar y configurar la IA',
   'documents:upload': 'Subir documentos',
@@ -31,7 +33,8 @@ const PERMISSION_LABEL: Record<string, string> = {
   'agents:manage': 'Configurar agentes y ver su actividad',
   'meetings:use': 'Registrar y analizar sus reuniones',
   'meetings:manage': 'Política de reuniones, conservación y eliminación controlada',
-  'integrations:manage': 'Configurar las integraciones con Teams, Google Meet y Zoom'
+  'integrations:manage': 'Configurar las integraciones con Teams, Google Meet y Zoom',
+  'privacy:manage': 'Atender solicitudes de privacidad de los titulares'
 }
 
 function RoleChecks({ roles, value, onChange, assignable }: {
@@ -395,31 +398,6 @@ function AuditTab() {
   )
 }
 
-function SecurityTab() {
-  const [offset, setOffset] = useState(0)
-  const { data, loading, error, reload } = useApi<Page<SecurityEventEntry>>(`/api/admin/security-events?limit=${LIMIT}&offset=${offset}`)
-  return (
-    <Card title="Eventos de seguridad">
-      {loading ? <LoadingRows rows={4} /> : error ? <ErrorState message={error} onRetry={reload} /> :
-        data && data.items.length > 0 ? (
-          <ul className="divide-y divide-line-2">
-            {data.items.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                <span>{eventLabel(e.event_type)}</span>
-                <span className="flex items-center gap-3">
-                  <Badge tone={e.severity === 'low' ? 'neutral' : e.severity === 'medium' ? 'warn' : 'bad'}>{SEVERITY_LABEL[e.severity]}</Badge>
-                  <span className="num text-tx-3">{e.ip_address ?? '—'}</span>
-                  <span className="num whitespace-nowrap text-tx-3">{formatDateTime(e.created_at)}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : <EmptyState title="Sin eventos de seguridad">Aquí aparecerán bloqueos de cuenta, reutilización de tokens y otros incidentes.</EmptyState>}
-      {data && <Pager offset={offset} limit={LIMIT} total={data.total} onChange={setOffset} />}
-    </Card>
-  )
-}
-
 function AiTab() {
   const toast = useToast()
   const settings = useApi<AiSettings>('/api/admin/ai')
@@ -561,7 +539,8 @@ export default function Admin() {
     { key: 'roles', label: 'Roles', show: can('roles:read'), el: <RolesTab /> },
     { key: 'depts', label: 'Departamentos', show: can('users:read'), el: <DepartmentsTab /> },
     { key: 'audit', label: 'Auditoría', show: can('audit:read'), el: <AuditTab /> },
-    { key: 'security', label: 'Seguridad', show: can('security:read'), el: <SecurityTab /> },
+    { key: 'security', label: 'Seguridad', show: can('security:read'), el: <SecurityAdminTab /> },
+    { key: 'privacidad', label: 'Privacidad', show: can('privacy:manage'), el: <PrivacyAdminTab /> },
     { key: 'ia', label: 'IA', show: can('ai:configure'), el: <AiTab /> },
     { key: 'agentes', label: 'Agentes', show: can('agents:manage'), el: <AgentsAdminTab /> },
     { key: 'reuniones', label: 'Reuniones', show: can('meetings:manage'), el: <MeetingsAdminTab /> },

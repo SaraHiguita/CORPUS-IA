@@ -1,3 +1,5 @@
+import type { PrivacyRequestItem, PrivacyStatus } from '../types/api'
+
 // Server datetimes are naive UTC ("2026-12-21T14:03:00.123456"): mark them as UTC before parsing.
 export function parseUtc(value: string): Date {
   return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`)
@@ -112,6 +114,20 @@ const ACTIONS: Record<string, string> = {
   'integrations.check': 'Integración comprobada',
   'meetings.retention': 'Retención aplicada',
   'org.bootstrap': 'Creación de la organización',
+  'incidents.create': 'Incidente registrado',
+  'incidents.status': 'Incidente: cambio de etapa',
+  'incidents.update': 'Incidente actualizado',
+  'incidents.note': 'Nota en un incidente',
+  'incidents.contain': 'Contención aplicada',
+  'security.audit_chain_verify': 'Cadena de auditoría verificada',
+  'security.detection_run': 'Detección ejecutada',
+  'privacy.export': 'Descarga de sus datos',
+  'privacy.request': 'Solicitud de privacidad registrada',
+  'privacy.resolve': 'Solicitud de privacidad respondida',
+  'backup.create': 'Respaldo creado',
+  'backup.verify': 'Respaldo verificado por restauración',
+  'backup.restore': 'Restauración desde respaldo',
+  'backup.prune': 'Respaldos vencidos eliminados',
 }
 
 export function actionLabel(action: string): string {
@@ -130,6 +146,24 @@ const EVENTS: Record<string, string> = {
   ai_provider_disabled: 'Uso del proveedor de IA desactivado',
   agent_tool_denied: 'Un agente intentó usar una herramienta no permitida',
   agent_execution_blocked: 'Ejecución de agente bloqueada por seguridad',
+  resource_probing: 'Muchos accesos a recursos inexistentes o ajenos (posible enumeración)',
+  incident_opened: 'Incidente grave registrado',
+  incident_containment: 'Contención aplicada por un incidente',
+  audit_chain_broken: 'La cadena de auditoría no cuadra',
+  'backup.failed': 'Falló un respaldo',
+  'backup.verify_failed': 'Un respaldo no superó la restauración de prueba',
+  'backup.restored': 'Se restauró un respaldo',
+  'detection.auth_failures': 'Intentos repetidos de autenticación',
+  'detection.access_denied': 'Intentos repetidos de acceso sin permiso',
+  'detection.mass_downloads': 'Descargas masivas',
+  'detection.mass_queries': 'Consultas masivas',
+  'detection.unusual_exports': 'Exportaciones inusuales',
+  'detection.permission_changes': 'Muchos cambios de permisos',
+  'detection.tool_overuse': 'Uso excesivo de agentes',
+  'detection.integration_errors': 'Uso irregular de integraciones',
+  'detection.tool_denied_burst': 'Agentes con herramientas denegadas repetidamente',
+  'detection.session_manipulation': 'Manipulación de sesión',
+  'detection.new_location': 'Acceso desde una dirección nueva',
 }
 
 export const EXECUTION_STATUS_LABEL = {
@@ -345,4 +379,17 @@ export function connectorErrorLabel(code: string | null): string {
     oauth_failed: 'La plataforma no aceptó la autorización.',
   }
   return code ? map[code] ?? 'Error de la plataforma.' : ''
+}
+
+/* ---------------------------------------------------------------- privacy */
+
+export const PRIVACY_KIND_LABEL = {
+  consulta: 'Consulta de sus datos', correccion: 'Corrección o actualización', eliminacion: 'Eliminación (supresión)',
+  revocacion: 'Revocación de una autorización', otro: 'Otra solicitud',
+} as const
+export const PRIVACY_STATUS_LABEL: Record<PrivacyStatus, string> = {
+  recibida: 'Recibida', en_tramite: 'En trámite', resuelta: 'Resuelta', rechazada: 'Rechazada',
+}
+export function privacyTone(r: PrivacyRequestItem): 'good' | 'warn' | 'bad' | 'neutral' {
+  return r.overdue ? 'bad' : r.status === 'resuelta' ? 'good' : r.status === 'rechazada' ? 'neutral' : 'warn'
 }

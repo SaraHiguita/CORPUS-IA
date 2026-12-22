@@ -2,13 +2,13 @@ import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import PasswordForm from '../components/PasswordForm'
-import { Badge, Button, Card, CopyButton, Dialog, EmptyState, ErrorState, Field, FormError, LoadingRows, SecretReveal } from '../components/ui'
+import { Badge, Button, Card, CopyButton, Dialog, EmptyState, ErrorState, Field, FormError, LoadingRows, SecretReveal, Select } from '../components/ui'
 import { useAuth } from '../context/auth'
 import { useToast } from '../context/toast'
 import { errorMessage, useApi } from '../hooks/useApi'
-import { api } from '../services/api'
-import type { Activity, SessionInfo } from '../types/api'
-import { actionLabel, describeDevice, formatDateTime, formatRelative, OUTCOME_LABEL, roleLabel } from '../utils/format'
+import { api, download } from '../services/api'
+import type { Activity, PrivacyKind, PrivacyRequestItem, SessionInfo } from '../types/api'
+import { actionLabel, describeDevice, formatDate, formatDateTime, formatRelative, OUTCOME_LABEL, PRIVACY_KIND_LABEL, PRIVACY_STATUS_LABEL, privacyTone, roleLabel } from '../utils/format'
 
 function RecoveryCodes({ codes, onClose }: { codes: string[]; onClose: () => void }) {
   return (
@@ -256,6 +256,89 @@ function ActivityCard() {
   )
 }
 
+function PrivacyCard() {
+  const toast = useToast()
+  const { data, loading, error, reload } = useApi<PrivacyRequestItem[]>('/api/me/privacy-requests')
+  const [kind, setKind] = useState<PrivacyKind>('consulta')
+  const [detail, setDetail] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  async function exportData() {
+    setBusy('export')
+    try {
+      await download('/api/me/data-export', 'mis-datos-corpus-ai.json')
+      toast('success', 'Descarga lista. La descarga quedó registrada en su actividad.')
+    } catch (e) {
+      toast('error', errorMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy('send')
+    setFormError(null)
+    try {
+      await api('/api/me/privacy-requests', { method: 'POST', body: { kind, detail } })
+      setDetail('')
+      toast('success', 'Solicitud registrada. Verá aquí la respuesta.')
+      reload()
+    } catch (err) {
+      setFormError(errorMessage(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Card eyebrow="Privacidad" title="Sus datos y sus derechos" className="scroll-mt-24">
+      <div id="privacidad" />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="flex flex-col gap-3 text-sm">
+          <p className="text-tx-2">
+            Descargue una copia de lo que CORPUS AI conserva sobre usted en esta organización: perfil, roles y permisos,
+            sesiones, actividad, conversaciones, documentos y reuniones propias, tareas de agentes e integraciones autorizadas.
+          </p>
+          <Button variant="ghost" className="self-start" loading={busy === 'export'} onClick={exportData}>Descargar mis datos (JSON)</Button>
+          <p className="text-[13px] text-tx-3">
+            Puede cerrar sus sesiones, desactivar la verificación en dos pasos y desconectar Teams, Meet o Zoom en cualquier momento desde esta página y desde Reuniones.
+          </p>
+        </div>
+        <form onSubmit={submit} className="flex flex-col gap-3">
+          <Select id="pr-kind" label="Nueva solicitud" value={kind} onChange={(v) => setKind(v as PrivacyKind)}
+            options={Object.entries(PRIVACY_KIND_LABEL).map(([value, label]) => ({ value, label }))} />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="pr-detail" className="text-[13px] font-medium text-tx-2">Detalle</label>
+            <textarea id="pr-detail" rows={3} maxLength={4000} required value={detail} onChange={(e) => setDetail(e.target.value)}
+              className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[15px] outline-none focus:border-ink" />
+          </div>
+          <FormError message={formError} />
+          <Button type="submit" className="self-start" disabled={!detail.trim()} loading={busy === 'send'}>Enviar solicitud</Button>
+        </form>
+      </div>
+      <div className="mt-5 border-t border-line-2 pt-4">
+        {loading ? <LoadingRows rows={2} /> : error ? <ErrorState message={error} onRetry={reload} /> :
+          (data ?? []).length === 0 ? <p className="text-[13px] text-tx-3">No ha enviado solicitudes.</p> : (
+            <ul className="divide-y divide-line-2 text-sm">
+              {data!.map((r) => (
+                <li key={r.id} className="flex flex-col gap-1 py-3">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{PRIVACY_KIND_LABEL[r.kind]}</span>
+                    <Badge tone={privacyTone(r)}>{r.overdue ? 'Vencida' : PRIVACY_STATUS_LABEL[r.status]}</Badge>
+                    <span className="num text-[13px] text-tx-3">enviada {formatDateTime(r.created_at)} · respuesta antes del {formatDate(r.due_at)}</span>
+                  </span>
+                  {r.response && <span className="whitespace-pre-wrap text-tx-2">Respuesta: {r.response}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+      </div>
+    </Card>
+  )
+}
+
 export default function Account() {
   const { me } = useAuth()
   const toast = useToast()
@@ -270,7 +353,7 @@ export default function Account() {
     <div className="flex flex-col gap-6">
       <header>
         <h1 className="font-display text-[32px] font-semibold tracking-tight">Mi cuenta</h1>
-        <p className="text-[15px] text-tx-3">Perfil, contraseña, verificación en dos pasos y sesiones.</p>
+        <p className="text-[15px] text-tx-3">Perfil, contraseña, verificación en dos pasos, sesiones y privacidad.</p>
       </header>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card eyebrow="Perfil" title={me.full_name}>
@@ -291,6 +374,7 @@ export default function Account() {
         <SessionsCard />
       </div>
       <ActivityCard />
+      <PrivacyCard />
     </div>
   )
 }

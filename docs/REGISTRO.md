@@ -389,3 +389,64 @@ Registro vivo de lo implementado, lo pendiente, las pruebas y sus resultados, lo
 - Google Meet: solo transcripciones; Google borra los registros a los 30 días.
 - Zoom: solo grabaciones en la nube.
 - Teams: la grabación solo la descarga quien organizó la reunión.
+
+## Fase 8: Seguridad avanzada (estado: implementada; **no es una auditoría externa ni una certificación**)
+
+### Implementado
+
+| Área | Qué hay | Dónde |
+|---|---|---|
+| Respaldos | Copia completa (base de datos con `mysqldump` + archivos cifrados de `storage/` + manifiesto) en un contenedor propio cifrado con AES-256-GCM por bloques (clave `BACKUP_ENCRYPTION_KEY` distinta de la de datos), con suma SHA-256 por entrada, archivo de solo lectura, ficha `.json` y registro en `backup_records` (sin borrado por disparador). Retención configurable y poda. Una copia solo pasa a «verificada» tras **restaurarla** en la base aislada `corpus_ai_restore` y comprobar recuentos, cadena de auditoría, descifrado de archivos y de campos | `app/ops/container.py`, `app/ops/backup.py`, `app/cli.py`, `scripts/backup.ps1`, `scripts/setup-backup.ps1`, migración `0007` |
+| Recuperación | `backup-restore` exige la frase `RESTAURAR <base>`, la aplicación detenida, verificación previa y una copia de seguridad del estado actual; conserva el `storage` anterior, aplica migraciones, sincroniza roles y registra el evento | `app/ops/backup.py`, `docs/RESPALDOS.md` |
+| Gestión de incidentes | Expedientes numerados por organización con el ciclo de la sección 27 (detección → … → verificación posterior), avance solo hacia delante, cierre que exige causa raíz, medidas correctivas y verificación; notificación registrada; contención (revocar sesiones, suspender miembro, revocar integraciones) auditada; bitácora cifrada y de solo inserción | `services/security.py`, `routes_security.py`, `pages/admin/SecurityAdmin.tsx`, `docs/INCIDENTES.md` |
+| Detección | Reglas por hora sobre la auditoría: inicios fallidos repetidos, nueva ubicación, consultas y descargas masivas, exportaciones, cambios de permisos, uso excesivo de herramientas e integraciones, acceso entre organizaciones; sondeo de recursos (403/404 repetidos) desde el middleware. Alertas sin duplicados. Comprobación periódica de la cadena de auditoría (evento crítico si se rompe) | `services/security.py`, `core/middleware.py`, `main.py` |
+| Centro de seguridad | Estado, cadena de auditoría, respaldos, retención, sesiones activas, eventos con «Abrir incidente», incidentes. `security:manage` solo para propietario y responsable de seguridad | `pages/admin/SecurityAdmin.tsx` |
+| Derechos de los titulares | Descarga de los datos propios (JSON), solicitudes de consulta, corrección, eliminación y revocación con plazos de días hábiles (10 / 15) y cola de atención para `privacy:manage` con respuesta obligatoria | `services/privacy.py`, `pages/Account.tsx`, `pages/admin/PrivacyAdmin.tsx`, `docs/PRIVACIDAD.md` |
+| Pruebas de seguridad | Inventario de rutas, matriz de acceso entre organizaciones, entradas hostiles, SQLi, recorrido de rutas, manipulación de JWT, XSS almacenado, escalada de privilegios, miembro suspendido; pruebas adversariales de IA sin modelo real | `tests/test_pentest.py`, `tests/test_ai_adversarial.py`, `docs/SEGURIDAD.md` |
+
+### Pruebas ejecutadas y resultados (22-12-2026)
+
+| Prueba | Resultado |
+|---|---|
+| `pytest` completo | **395 correctas, 1 omitida** (la prueba con IA real) |
+| `tests/test_backup.py` | 12/12: contenedor de varios bloques sin texto plano; manipulación, reordenamiento de bloques, clave equivocada y suma incorrecta rechazados; copia verificada por restauración real y restauración que recupera los datos; copia alterada que falla la verificación y genera un evento; poda que conserva la copia verificada más reciente; restauración rechazada sin la frase o con la aplicación en marcha |
+| `tests/test_security_ops.py` | 8/8: ciclo de incidentes con contención y reglas de cierre; permisos y aislamiento; reglas de detección sin duplicados; nueva ubicación y manipulación de sesiones; sondeo de recursos; estado de seguridad y cadena de auditoría; descarga de datos, solicitudes y cola; plazos en días hábiles |
+| `tests/test_pentest.py` | 235/235: cada ruta sin sesión → 401 y sin CSRF → 403; matriz entre organizaciones (documentos, conjuntos de datos, reuniones, incidentes, solicitudes, miembros, conversaciones) → 404; entradas hostiles, SQLi, recorrido de rutas, JWT manipulado, XSS almacenado, escalada de privilegios, miembro suspendido |
+| `tests/test_ai_adversarial.py` | 4/4 **sin modelo real**: la inyección viaja como dato en bloques de documento; secretos enmascarados; salida hostil del modelo devuelta como texto inerte; los agentes no tienen herramientas de red, código ni SQL |
+| Respaldo real con `scripts/backup.ps1` sobre `corpus_ai` | Verificado por restauración en `corpus_ai_restore` (47 tablas) |
+| E2E de la fase 8 (proxy de Vite + Chrome sin interfaz) | **51/51**: respaldo por CLI verificado y visible solo como metadatos; incidente completo con contención (la sesión viva del miembro muere); sondeo detectado una vez; descarga de datos propios sin secretos; cola de privacidad aislada; sin sesión/CSRF; organización falsificada ignorada; interfaz en modo claro y oscuro |
+| E2E de las fases 1, 2–3, 4, 5, 6 y 7 (regresión) | **36/36**, **19/19**, **15/15**, **27/27**, **61/61** y **53/53** |
+| `bandit -r app`; `pip-audit`; escáner de secretos | Sin hallazgos; sin vulnerabilidades conocidas (1 excepción ya documentada de Pillow); sin secretos |
+| `tsc`; `vite build`; `oxlint` | Compila; lint sin errores (solo avisos ya existentes) |
+
+### Incidentes y correcciones
+
+- `bandit` señaló el uso de `subprocess` (llamadas a `mysqldump`/`mysql` sin shell y con argumentos fijos), SQL construido con f-string para contar filas (sustituido por `select(func.count()).select_from(table(t))` con nombres validados contra `information_schema`) y un `try/except/continue` genérico (ahora captura solo `InvalidTag`).
+- El escáner de secretos daba falsos positivos con marcadores `<...>` y variables `$...` de los scripts; se ajustaron los patrones sin reducir la cobertura.
+- Las pruebas de incidentes recibían 403 porque el administrador no tiene `security:manage` (decisión de diseño correcta); las pruebas usan el rol de responsable de seguridad.
+
+### Decisiones
+
+- **Una copia no es válida hasta restaurarse**: la verificación carga la copia en una base aislada con una cuenta propia (`corpus_restore`) y nunca toca la base en uso.
+- **Clave de respaldo separada** de las claves de datos: perder una no compromete la otra. Ambas deben guardarse fuera del equipo (ver `docs/RESPALDOS.md`).
+- Restaurar es una operación de línea de comandos con la aplicación detenida, no un botón web.
+- Las alertas generan eventos; abrir un incidente es una decisión humana.
+- La tarea programada diaria (`scripts/register-backup-task.ps1`) existe pero **no se ha registrado**: requiere aprobación.
+
+### Riesgos pendientes
+
+| Riesgo | Mitigación prevista |
+|---|---|
+| Las copias están en el mismo equipo | Copiar los `.cbk` a un medio externo o a otra máquina; la clave por separado |
+| Una copia conserva datos que después se eliminaron por solicitud del titular | Retención limitada de copias (`BACKUP_KEEP_DAYS`, 30 días por defecto); al restaurar, volver a aplicar las eliminaciones registradas |
+| La eliminación de datos de los pasos de agentes (`agent_steps`) es de solo inserción y no se borra por persona | Revisar con el área jurídica; seudonimizar en una fase posterior |
+| Las pruebas adversariales de IA no usan un modelo real | Repetirlas cuando se configure el proveedor final |
+| Falsos positivos de la detección (p. ej., viajes, redes móviles) | Ajustar umbrales con datos reales; la detección solo alerta |
+| Los limitadores (incluido el de sondeo) viven en memoria | Almacenamiento compartido si hay varias instancias |
+| No hay prueba de penetración externa ni análisis dinámico con herramientas de terceros (p. ej., OWASP ZAP) | Contratar una prueba independiente antes de producción |
+
+### Limitaciones conocidas
+
+- Estas pruebas no demuestran que CORPUS AI sea seguro ni que cumpla la Ley 1581 de 2012; reducen riesgos conocidos y dejan evidencia.
+- No hay copias incrementales: cada respaldo es completo.
+- La detección se ejecuta cada hora, no en tiempo real (salvo el sondeo de recursos).

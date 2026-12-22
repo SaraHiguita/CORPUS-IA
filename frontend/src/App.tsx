@@ -34,7 +34,7 @@ function RequireAuth() {
 
 function RequireAdmin() {
   const { can } = useAuth()
-  return can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage') || can('integrations:manage')
+  return can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage') || can('integrations:manage') || can('privacy:manage')
     ? <Outlet /> : <Navigate to="/" replace />
 }
 

@@ -18,8 +18,11 @@ def build_url(settings: Settings, role: str = "app", database: str | None = None
         "app": (settings.mysql_app_user, settings.mysql_app_password),
         "migrator": (settings.mysql_migrator_user, settings.mysql_migrator_password),
         "reader": (settings.mysql_reader_user, settings.mysql_reader_password),
+        "restore": (settings.mysql_restore_user, settings.mysql_restore_password),
     }
     user, password = users[role]
+    if not user or password is None:
+        raise RuntimeError(f"Database account for role '{role}' is not configured")
     return URL.create(
         "mysql+pymysql",
         username=user,

@@ -114,6 +114,8 @@ class SecurityMiddleware:
 
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
+                if message.get("status") in (403, 404) and path.startswith("/api/") and not path.startswith("/api/auth"):
+                    await _note_probe(scope, client_ip)
                 headers = list(message.get("headers", []))
                 extra = [
                     (b"x-request-id", request_id.encode()),
@@ -143,3 +145,25 @@ class SecurityMiddleware:
 
 class _BodyTooLarge(Exception):
     pass
+
+
+PROBE_LIMIT = 30          # denied/not-found API answers for one signed-in user (or IP) ...
+PROBE_WINDOW = 300        # ... within this window raise one "resource_probing" event per window
+
+
+async def _note_probe(scope: Scope, client_ip: str) -> None:
+    """Many 403/404 answers in a short time look like ID enumeration (IDOR probing), e.g. trying the
+    identifiers of another organization. The answers themselves stay 404: this only raises an alert."""
+    state = scope.get("state") or {}
+    user, org = state.get("auth_user"), state.get("auth_org")
+    subject = f"u:{user}" if user else f"ip:{client_ip}"
+    if limiter.hit(f"probe:{subject}", PROBE_LIMIT, PROBE_WINDOW):
+        return
+    if not limiter.hit(f"probe-alert:{subject}", 1, PROBE_WINDOW):
+        return
+    from anyio import to_thread
+
+    from app.services import audit
+    await to_thread.run_sync(lambda: audit.security_event(
+        "resource_probing", "high", org_id=org, user_id=user, ip=client_ip,
+        details={"denied_or_missing": PROBE_LIMIT, "window_seconds": PROBE_WINDOW}))

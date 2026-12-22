@@ -669,3 +669,100 @@ export interface AdminConnector {
   last_success_at: string | null
   updated_at: string | null
 }
+
+/* ---------------------------------------------------------------- phase 8: security and privacy */
+
+export type Severity = 'low' | 'medium' | 'high' | 'critical'
+export type IncidentStatus = 'detectado' | 'clasificado' | 'contenido' | 'en_investigacion' | 'recuperado' | 'cerrado'
+export type IncidentCategory = 'acceso_no_autorizado' | 'credenciales_comprometidas' | 'fuga_de_datos' | 'abuso_de_ia'
+  | 'integracion' | 'disponibilidad' | 'codigo_malicioso' | 'otro'
+
+export interface SecurityOverview {
+  members_active: number
+  members_suspended: number
+  mfa_enabled: number
+  accounts_locked: number
+  sessions_active: number
+  events_7d: Record<Severity, number>
+  detections_7d: number
+  incidents_open: number
+  incidents_open_critical: number
+  audit_chain: { checked_at: string | null; ok: boolean | null }
+  backups: {
+    configured: boolean
+    last_attempt_at: string | null
+    last_status: string | null
+    last_error: string | null
+    last_verified_at: string | null
+    verified_available: number
+    keep_days: number
+  }
+  retention: { keep_recordings: boolean; recording_days: number; transcript_days: number; report_days: number; derived_days: number } | null
+}
+
+export interface IncidentSummary {
+  id: string
+  number: number
+  title: string
+  category: IncidentCategory
+  severity: Severity
+  status: IncidentStatus
+  personal_data: boolean
+  detected_at: string
+  contained_at: string | null
+  closed_at: string | null
+  updated_at: string
+  owner_name: string | null
+}
+
+export interface IncidentEntryItem {
+  id: number
+  created_at: string
+  kind: string
+  author_name: string | null
+  text: string | null
+  details: Record<string, unknown> | null
+}
+
+export interface Incident extends IncidentSummary {
+  description: string | null
+  recovered_at: string | null
+  notification_required: boolean | null
+  notified_at: string | null
+  root_cause: string | null
+  corrective: string | null
+  verification: string | null
+  verified_at: string | null
+  related_events: number[]
+  missing_to_close: string[]
+  entries: IncidentEntryItem[]
+}
+
+export interface ActiveSession {
+  id: string
+  membership_id: string | null
+  user_name: string
+  email: string
+  created_at: string
+  last_seen_at: string
+  ip_address: string | null
+  user_agent: string | null
+  mfa_verified: boolean
+}
+
+export type PrivacyKind = 'consulta' | 'correccion' | 'eliminacion' | 'revocacion' | 'otro'
+export type PrivacyStatus = 'recibida' | 'en_tramite' | 'resuelta' | 'rechazada'
+
+export interface PrivacyRequestItem {
+  id: string
+  kind: PrivacyKind
+  status: PrivacyStatus
+  detail: string
+  response: string | null
+  created_at: string
+  due_at: string
+  resolved_at: string | null
+  overdue: boolean
+  requester_name: string | null
+  requester_email: string | null
+}

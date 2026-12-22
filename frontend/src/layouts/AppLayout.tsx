@@ -133,7 +133,8 @@ export default function AppLayout() {
     ...(can('agents:use') ? [{ to: '/agentes', label: 'Agentes' }] : []),
     { to: '/cuenta', label: 'Mi cuenta' },
     ...(can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage')
-      ? [{ to: '/admin', label: 'Administración' }]
+      || can('integrations:manage') || can('privacy:manage')
+      ?[{ to: '/admin', label: 'Administración' }]
       : []),
   ]
   return (
