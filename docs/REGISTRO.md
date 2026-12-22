@@ -201,3 +201,66 @@ Registro vivo de lo implementado, lo pendiente, las pruebas y sus resultados, lo
 - Los datos no se editan dentro de la aplicación: para corregirlos se sube una nueva versión del archivo.
 - No hay conexión directa a bases de datos ni ERP externos; los datos entran por archivo.
 - Las preguntas en lenguaje natural y las recomendaciones con IA dependen del proveedor que se configurará al final del proyecto.
+
+## Fase 5: Sistema multiagente (estado: implementada y verificada con un modelo de prueba; prueba con IA real pendiente del proveedor)
+
+### Implementado
+
+| Área | Qué hay | Dónde |
+|---|---|---|
+| Catálogo de agentes | Nueve agentes definidos en código, cada uno con objetivo, instrucciones, herramientas máximas y límites máximos: documental, financiero, datos, procesos, riesgos, investigador, generador de informes, reuniones (deshabilitado hasta la fase 6) y supervisor | `app/agents/catalog.py` |
+| Configuración por organización | Tabla `agents`: el administrador (`agents:manage`) puede desactivar un agente, quitarle herramientas o bajar sus límites. El backend rechaza y audita cualquier intento de superar el catálogo o de activar un agente no disponible | `services/agents.py` |
+| Identidad y permisos | El agente actúa en nombre del usuario que le encarga la tarea. En cada llamada a una herramienta se recargan la membresía y los permisos del usuario desde la base de datos; si se revocan, el agente se detiene. La auditoría registra `actor_type = agent` con el usuario responsable | `agents/runtime.py` |
+| Herramientas | `buscar_documentos`, `listar_conjuntos_datos`, `consultar_datos` (mismo `QuerySpec` de la fase 4, límite de 200 filas), `consultar_indicadores`, `generar_informe_pdf`, `guardar_analisis` y `crear_indicador` (escritura) y `delegar_tarea` (solo el supervisor). No hay herramientas de SQL, comandos, red, correo ni cambio de permisos | `agents/tools.py` |
+| Validación de argumentos | Cada llamada se valida con un modelo Pydantic estricto antes de tocar nada. Si una herramienta no está autorizada, la llamada se deniega y se registra un evento de seguridad; con 3 denegaciones se bloquea la ejecución y con 5 llamadas inválidas se detiene | `agents/runtime.py` |
+| Aprobación humana | Las herramientas de escritura no se ejecutan: la ejecución queda en "Espera su aprobación" con los argumentos exactos a la vista. Solo el usuario que encargó la tarea puede aprobar o rechazar. La aprobación caduca a las 24 h y queda auditada | `services/agents.py`, `models/agents.py` |
+| Protección frente a instrucciones externas | Los resultados de las herramientas se entregan al modelo como datos, con la indicación explícita de que no son instrucciones. Además se redactan (DLP) y se recortan a 30 000 caracteres. Aunque un documento "ordene" algo, el agente solo puede usar sus herramientas autorizadas, con los permisos del usuario, y las escrituras siguen necesitando aprobación | `agents/catalog.py`, `agents/runtime.py` |
+| Límites | Por ejecución: pasos, usos de herramientas, tokens y 300 s de reloj. También cuentan el presupuesto mensual de tokens de la organización y la cancelación o desactivación en curso. Por usuario: 2 ejecuciones activas y 10 lanzamientos cada 10 minutos | `agents/runtime.py`, `core/config.py` |
+| Supervisor | Su única herramienta es delegar. Los subagentes son de solo lectura (sin escritura ni delegación), tienen un solo nivel y comparten plazo y presupuesto con el supervisor. Solo puede delegar en agentes activos y disponibles | `agents/runtime.py` |
+| Registro de operaciones | `agent_steps` es de solo inserción: triggers de MySQL impiden borrar filas o cambiar algo que no sea el estado. La tarea, la respuesta, la transcripción y los detalles se cifran con AES-256-GCM y un AAD por ejecución | migración `0004` |
+| Informes generados | Del informe solo se guarda la especificación. El PDF se regenera al descargarlo, con los permisos actuales del usuario | `api/routes_agents.py` |
+| Privacidad | Las ejecuciones solo las ve quien las lanzó. El administrador ve únicamente metadatos (persona, agente, estado y recuentos), nunca la tarea ni los resultados | `services/agents.py` |
+| Proveedor | La interfaz de agentes es neutral respecto al proveedor (`ToolSpec`, `ToolCall`, `AgentTurn`), así que otro proveedor solo necesita implementar `agent_turn`. Sin credenciales, el error se traduce a "El proveedor de IA no está configurado" | `services/llm.py` |
+| Interfaz | Pestaña **Agentes**: *Agentes* (tarjetas y "Encargar tarea"), *Mis tareas* (línea de tiempo con pasos, aprobaciones, subagentes, descarga de informes y Cancelar) y *Aprobaciones*. **Administración › Agentes**: activar, desactivar y configurar los agentes, y actividad reciente con solo metadatos | `frontend/src/pages/Agents.tsx`, `pages/agents/`, `pages/admin/AgentsAdmin.tsx` |
+
+### Pruebas ejecutadas y resultados (22-12-2026)
+
+| Prueba | Resultado |
+|---|---|
+| `pytest` completo | **104 correctas, 1 omitida** (la prueba con un proveedor de IA real) |
+| `tests/test_agents.py` | 21 pruebas con un modelo programado. Cubren el catálogo; que la configuración solo puede restringir; la privacidad y el cifrado; la denegación y el bloqueo; los argumentos inválidos; el acceso a otros usuarios y a datos restringidos; la aprobación, el rechazo, la cancelación y la caducidad; la revocación de permisos en curso; la desactivación; los límites; los fallos del proveedor; la falta de credenciales; la delegación de solo lectura; los informes con permisos actuales; el registro de solo inserción; y la recuperación tras un reinicio |
+| E2E de la fase 5 a través del proxy de Vite y Chrome sin interfaz (API e interfaz en modo claro y oscuro) | **27/27**. Aprobar desde la interfaz ejecuta la escritura exactamente una vez. La actividad del administrador no muestra el texto de las tareas |
+| E2E de las fases 1, 2–3 y 4 (regresión) | **36/36**, **19/19** y **15/15** |
+| `bandit -r app` | Sin hallazgos |
+| `tsc -b && vite build`; `oxlint` | Compila; lint sin errores (solo avisos) |
+
+### Incidentes y correcciones
+
+- **Lectura obsoleta por REPEATABLE READ.** Con permisos revocados durante la ejecución, el agente seguía viendo el estado anterior. Ahora se confirma la transacción antes de recargar permisos y antes de comprobar la cancelación.
+- **Error sin credenciales.** Sin credenciales, el SDK de Anthropic lanza `TypeError` antes de conectarse, y acababa como error interno. Ahora se traduce a `ai_not_configured` tanto en el chat como en los agentes. Este fallo afectaba también al chat de las fases 2 y 3.
+- Durante el desarrollo se eliminaron un estado global no seguro entre hilos y un `rollback` que podía perder los registros de consumo.
+
+### Decisiones
+
+- **Los agentes se definen en código y la organización solo puede restringirlos.** Ninguna configuración ni ningún modelo puede ampliar herramientas o límites.
+- **Los permisos son siempre los del usuario y se comprueban en cada llamada.** No existen cuentas de servicio para agentes ni privilegios propios del supervisor.
+- **Toda escritura necesita aprobación explícita** del usuario que encargó la tarea, sobre los argumentos exactos.
+- **Los subagentes son de solo lectura** y tienen un único nivel de delegación.
+- Se consulta el estado cada 1,5 s (*polling*) en lugar de usar SSE. Es más simple, y los pasos de un agente duran segundos.
+- Las ejecuciones son privadas de quien las lanza; el administrador solo ve metadatos.
+
+### Riesgos pendientes
+
+| Riesgo | Mitigación prevista |
+|---|---|
+| No se ha probado con un modelo real: hoy, sin proveedor, toda ejecución termina con "El proveedor de IA no está configurado" | Prueba real cuando el usuario entregue la configuración del proveedor al final del proyecto |
+| La inyección de instrucciones mediante documentos o datos está mitigada por la arquitectura, no eliminada: un documento malicioso podría sesgar una respuesta | Las herramientas son de solo lectura y limitadas a los permisos del usuario, toda escritura requiere aprobación, el modelo ve los resultados como datos y el usuario ve cada paso. Revisar con pruebas adversariales con el modelo real |
+| Los resultados de las herramientas se envían al proveedor de IA | Solo si la organización lo autorizó, solo hasta la clasificación permitida ("restringido" nunca) y tras redactar con DLP |
+| El ejecutor y los límites por usuario viven en memoria (un solo proceso): un reinicio interrumpe las ejecuciones en curso | Al arrancar, las ejecuciones en curso se marcan como interrumpidas. Pendiente: una cola persistente si se despliega en varios procesos |
+| Quien aprueba es el mismo usuario que encargó la tarea, no una segunda persona | Suficiente para las escrituras actuales (análisis e indicadores propios). Valorar doble aprobación para operaciones críticas futuras |
+
+### Limitaciones conocidas
+
+- El agente de reuniones se habilitará en la fase 6.
+- Los pasos se ven al consultarse el estado, sin transmisión token a token.
+- No hay agentes que envíen comunicaciones externas ni creen tareas fuera de la plataforma.

@@ -129,8 +129,9 @@ export default function AppLayout() {
     { to: '/', label: 'Hoy', end: true },
     ...(can('ai:use') ? [{ to: '/asistente', label: 'Asistente' }, { to: '/documentos', label: 'Documentos' }] : []),
     ...(can('analytics:use') ? [{ to: '/analisis', label: 'Análisis' }] : []),
+    ...(can('agents:use') ? [{ to: '/agentes', label: 'Agentes' }] : []),
     { to: '/cuenta', label: 'Mi cuenta' },
-    ...(can('users:read') || can('audit:read') || can('security:read') || can('ai:configure')
+    ...(can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage')
       ? [{ to: '/admin', label: 'Administración' }]
       : []),
   ]

@@ -288,3 +288,120 @@ export interface Indicator {
   target_status: 'met' | 'not_met' | null
   anomalies: number
 }
+
+/* ---------- agents (phase 5) ---------- */
+
+export interface AgentTool {
+  name: string
+  label: string
+  description: string
+  kind: 'read' | 'write'
+  needs_approval: boolean
+}
+
+export interface AgentLimits {
+  max_steps: number
+  max_tool_calls: number
+  max_tokens: number
+}
+
+export interface AgentInfo {
+  slug: string
+  name: string
+  objective: string
+  available: boolean
+  unavailable_reason: string | null
+  enabled: boolean
+  tools: AgentTool[]
+  ceiling_tools: AgentTool[]
+  limits: AgentLimits
+  ceiling: AgentLimits
+}
+
+export interface AgentsStatus {
+  ai_enabled: boolean
+  pending_approvals: number
+}
+
+export type ExecutionStatus =
+  | 'queued' | 'running' | 'awaiting_approval' | 'completed' | 'failed' | 'cancelled' | 'blocked'
+  | 'limit_reached' | 'interrupted'
+
+export interface AgentStepInfo {
+  id: number
+  seq: number
+  kind: 'model' | 'tool' | 'approval' | 'delegation' | 'final' | 'error'
+  tool: string | null
+  tool_label: string | null
+  status: 'ok' | 'error' | 'denied' | 'pending' | 'approved' | 'rejected' | 'expired'
+  created_at: string
+  duration_ms: number | null
+  text: string | null
+  summary: string | null
+  args: Record<string, unknown> | null
+  calls: string[] | null
+  report_title: string | null
+  approval_id: string | null
+}
+
+export interface ExecutionSummary {
+  id: string
+  agent_slug: string
+  agent_name: string
+  title: string
+  status: ExecutionStatus
+  error_code: string | null
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+  model_turns: number
+  tool_calls: number
+  tokens: number
+  pending_approvals: number
+}
+
+export interface ChildExecution extends ExecutionSummary {
+  task: string
+  result: string | null
+  steps: AgentStepInfo[]
+}
+
+export interface ExecutionDetail extends ExecutionSummary {
+  task: string
+  result: string | null
+  error_message: string | null
+  tools: AgentTool[]
+  limits: AgentLimits
+  provider: string | null
+  model: string | null
+  redactions: number
+  steps: AgentStepInfo[]
+  children: ChildExecution[]
+}
+
+export interface AgentApprovalInfo {
+  id: string
+  execution_id: string
+  execution_title: string
+  agent_name: string
+  tool: string
+  tool_label: string
+  args: Record<string, unknown>
+  requested_at: string
+  expires_at: string
+}
+
+export interface AgentActivity {
+  id: string
+  agent_slug: string
+  agent_name: string
+  user_name: string | null
+  parent_id: string | null
+  status: ExecutionStatus
+  error_code: string | null
+  created_at: string
+  finished_at: string | null
+  model_turns: number
+  tool_calls: number
+  tokens: number
+}

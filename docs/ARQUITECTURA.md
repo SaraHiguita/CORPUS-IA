@@ -146,10 +146,11 @@ Pytest contra la base `corpus_ai_test` (MySQL real, no SQLite, para probar el mi
 | 8 Seguridad avanzada | Pruebas adversariales, restauración de respaldos verificada, procedimiento de incidentes |
 | 9 Producto completo | Centro de seguridad, administración e informes completos; documentación |
 
-**Estado (22-12-2026).** Las fases 1 a 4 están implementadas. Falta lo siguiente:
+**Estado (22-12-2026).** Las fases 1 a 5 están implementadas. Falta lo siguiente:
 - **Fase 2:** la prueba con un proveedor de IA real; el proveedor se elegirá al final del proyecto.
 - **Fase 3:** el OCR, porque no hay un motor instalado. Los PDF escaneados quedan en el estado `no_text`.
 - **Fase 4:** las preguntas en lenguaje natural y las recomendaciones con IA, que dependen del mismo proveedor.
+- **Fase 5:** que los agentes trabajen de verdad con un modelo; también depende del proveedor. Hasta entonces, cada tarea termina con «proveedor no configurado». El agente de reuniones se habilita en la fase 6.
 
 El detalle está en [REGISTRO.md](REGISTRO.md).
 
@@ -182,6 +183,30 @@ Usuario ─► POST /api/analytics/datasets/{id}/query  (cuerpo: QuerySpec, nunc
 ```
 
 Los indicadores y los informes (Excel y PDF) reutilizan el mismo camino. Cuando se conecte la IA, solo podrá producir un `QuerySpec`, que pasará por los pasos 2 a 7.
+
+## 11d. Sistema multiagente (fase 5)
+
+```
+Usuario ─► POST /api/agents/{agente}/executions  (texto de la tarea)
+   1. Permiso agents:use, agente activo y disponible, IA autorizada por la organización ─ no ─► 409
+   2. Límites: 2 tareas abiertas y 10 encargos cada 10 min por usuario; presupuesto mensual ─ excedido ─► 429
+   3. Se congelan las herramientas (catálogo ∩ configuración de la organización) y los límites de la ejecución
+   4. Hilo de trabajo (máx. 4 a la vez). En cada turno:
+        a. ¿Cancelada? ¿Agente desactivado? ¿Pasos, tokens, tiempo o presupuesto agotados?  ─ sí ─► fin
+        b. El modelo propone llamadas a herramientas (nunca SQL, archivos, red ni configuración)
+        c. Por cada llamada: ¿herramienta permitida? (si no: denegada + evento de seguridad; a la 3.ª se bloquea)
+           → se recargan la membresía y los permisos del usuario desde la base de datos
+           → argumentos validados con un esquema cerrado
+           → escritura: se detiene y espera la aprobación explícita del usuario
+           → se ejecuta con los mismos servicios, filtros de acceso y auditoría que la web
+           → resultado enmascarado (DLP) y entregado al modelo como dato, no como instrucción
+   5. Respuesta final cifrada; cada paso queda en agent_steps (solo inserción; solo cambia el estado)
+```
+
+- **Identidad:** cada operación se audita con `actor_type = agent`, el agente y el usuario por cuyo encargo actúa.
+- **Supervisor:** su única herramienta es delegar. Los subagentes trabajan con los permisos del mismo usuario, solo pueden leer (sin escrituras ni aprobaciones) y no pueden volver a delegar. Comparten el presupuesto de tiempo y tokens de la tarea principal.
+- **Proveedor intercambiable:** el runtime solo conoce `ToolSpec`, `ToolCall`, `ToolOutcome` y `AgentTurn` (`services/llm.py`). Cambiar de proveedor implica escribir un adaptador, sin tocar agentes, herramientas ni aprobaciones.
+- **Reinicio del servidor:** las ejecuciones que estaban a mitad de un turno se marcan como interrumpidas al arrancar. Las que esperan una aprobación sobreviven, porque su estado está guardado.
 
 ## 12–14. Meeting Intelligence (diseño previo)
 

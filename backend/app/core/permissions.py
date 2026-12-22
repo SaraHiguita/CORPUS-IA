@@ -19,10 +19,12 @@ PERMISSIONS: dict[str, str] = {
     "analytics:use": "Consultar datos, indicadores e informes a los que tiene acceso",
     "datasets:upload": "Subir conjuntos de datos y gestionar los propios",
     "datasets:manage": "Ver y gestionar todos los conjuntos de datos de la organización",
+    "agents:use": "Encargar tareas a los agentes y aprobar sus acciones",
+    "agents:manage": "Configurar los agentes y ver la actividad de agentes de la organización",
 }
 
-# Every system role can use the assistant, analytics, and upload its own documents and datasets.
-_BASE = ["ai:use", "documents:upload", "analytics:use", "datasets:upload"]
+# Every system role can use the assistant, analytics, agents, and upload its own documents and datasets.
+_BASE = ["ai:use", "documents:upload", "analytics:use", "datasets:upload", "agents:use"]
 
 SYSTEM_ROLES: dict[str, dict] = {
     "owner": {
@@ -34,7 +36,8 @@ SYSTEM_ROLES: dict[str, dict] = {
         "name": "Administrador",
         "description": "Gestiona usuarios, departamentos, documentos y consulta auditoría.",
         "permissions": ["users:read", "users:manage", "roles:read", "departments:manage",
-                        "audit:read", "security:read", "documents:manage", "datasets:manage", *_BASE],
+                        "audit:read", "security:read", "documents:manage", "datasets:manage", "agents:manage",
+                        *_BASE],
     },
     "security_officer": {
         "name": "Oficial de seguridad",

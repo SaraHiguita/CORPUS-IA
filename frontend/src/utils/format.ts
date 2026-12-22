@@ -68,6 +68,13 @@ const ACTIONS: Record<string, string> = {
   'indicators.update': 'Indicador modificado',
   'indicators.delete': 'Indicador eliminado',
   'reports.export': 'Informe exportado',
+  'agents.launch': 'Tarea encargada a un agente',
+  'agents.execution': 'Ejecución de agente terminada',
+  'agents.tool': 'Herramienta usada por un agente',
+  'agents.approval_requested': 'Un agente pidió aprobación',
+  'agents.approval': 'Decisión sobre una acción de agente',
+  'agents.cancel': 'Ejecución de agente cancelada',
+  'agents.configure': 'Configuración de agente',
   'org.bootstrap': 'Creación de la organización',
 }
 
@@ -85,6 +92,27 @@ const EVENTS: Record<string, string> = {
   mfa_disabled: 'Verificación en dos pasos desactivada',
   ai_provider_enabled: 'Uso del proveedor de IA autorizado',
   ai_provider_disabled: 'Uso del proveedor de IA desactivado',
+  agent_tool_denied: 'Un agente intentó usar una herramienta no permitida',
+  agent_execution_blocked: 'Ejecución de agente bloqueada por seguridad',
+}
+
+export const EXECUTION_STATUS_LABEL = {
+  queued: 'En cola',
+  running: 'Trabajando',
+  awaiting_approval: 'Espera su aprobación',
+  completed: 'Terminada',
+  failed: 'Falló',
+  cancelled: 'Cancelada',
+  blocked: 'Bloqueada por seguridad',
+  limit_reached: 'Alcanzó un límite',
+  interrupted: 'Interrumpida',
+} as const
+
+export function executionTone(status: keyof typeof EXECUTION_STATUS_LABEL): 'neutral' | 'good' | 'warn' | 'bad' {
+  if (status === 'completed') return 'good'
+  if (status === 'awaiting_approval' || status === 'limit_reached' || status === 'interrupted') return 'warn'
+  if (status === 'failed' || status === 'blocked') return 'bad'
+  return 'neutral'
 }
 
 export const CLASSIFICATION_LABEL = {

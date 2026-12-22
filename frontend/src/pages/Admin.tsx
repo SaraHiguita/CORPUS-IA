@@ -7,6 +7,7 @@ import { errorMessage, useApi } from '../hooks/useApi'
 import { api } from '../services/api'
 import type { AiSettings, AuditEntry, Department, Member, Page, Role, SecurityEventEntry, UsageRow } from '../types/api'
 import { actionLabel, eventLabel, formatDateTime, formatNumber, formatRelative, OUTCOME_LABEL, roleLabel, SEVERITY_LABEL } from '../utils/format'
+import { AgentsAdminTab } from './admin/AgentsAdmin'
 
 const PERMISSION_LABEL: Record<string, string> = {
   'org:manage': 'Administrar la organización',
@@ -24,6 +25,8 @@ const PERMISSION_LABEL: Record<string, string> = {
   'analytics:use': 'Consultar datos, indicadores e informes',
   'datasets:upload': 'Subir conjuntos de datos',
   'datasets:manage': 'Gestionar todos los conjuntos de datos',
+  'agents:use': 'Encargar tareas a agentes y aprobar sus acciones',
+  'agents:manage': 'Configurar agentes y ver su actividad',
 }
 
 function RoleChecks({ roles, value, onChange, assignable }: {
@@ -520,10 +523,12 @@ function AiTab() {
           <ul className="list-disc space-y-1 pl-5">
             <li>Las preguntas que escriban las personas de su organización y el historial de cada conversación.</li>
             <li>Fragmentos de los documentos que la persona que pregunta ya puede ver, hasta la clasificación que usted defina.</li>
+            <li>Cuando se usan agentes: las tareas que les encarguen y los resultados de sus consultas a documentos, datos e
+              indicadores, con la misma restricción de acceso y clasificación.</li>
           </ul>
-          <p>Protecciones que se mantienen: los documentos restringidos nunca se envían, se ocultan contraseñas, claves y
-            números de tarjeta, el asistente no tiene herramientas para actuar, y cada consulta queda auditada sin guardar su
-            contenido en el registro.</p>
+          <p>Protecciones que se mantienen: los documentos y datos restringidos nunca se envían; se ocultan contraseñas, claves y
+            números de tarjeta; el asistente no tiene herramientas; los agentes solo usan herramientas fijas con los permisos de
+            cada persona y nada se crea sin su aprobación; y cada operación queda auditada sin guardar su contenido en el registro.</p>
           <p>Según sus condiciones comerciales, Anthropic no usa los datos enviados por la API para entrenar sus modelos y
             los conserva por un periodo limitado; revise el contrato de su organización con el proveedor.</p>
           <label className="flex items-start gap-3 rounded-xl border border-line p-3">
@@ -553,6 +558,7 @@ export default function Admin() {
     { key: 'audit', label: 'Auditoría', show: can('audit:read'), el: <AuditTab /> },
     { key: 'security', label: 'Seguridad', show: can('security:read'), el: <SecurityTab /> },
     { key: 'ia', label: 'IA', show: can('ai:configure'), el: <AiTab /> },
+    { key: 'agentes', label: 'Agentes', show: can('agents:manage'), el: <AgentsAdminTab /> },
   ]
   const visible = tabs.filter((t) => t.show)
   const requested = params.get('tab')

@@ -32,7 +32,8 @@ PASSWORD = "Clave-Segura-2026!"
 TABLES = ["membership_roles", "role_permissions", "refresh_tokens", "mfa_recovery_codes", "user_sessions",
           "memberships", "roles", "permissions", "departments", "users", "organizations",
           "audit_logs", "security_events", "chat_messages", "conversations", "org_ai_settings", "ai_usage",
-          "document_chunks", "documents", "analyses", "indicators", "dataset_rows", "datasets"]
+          "document_chunks", "documents", "analyses", "indicators", "dataset_rows", "datasets",
+          "agent_approvals", "agent_steps", "agent_executions", "agents"]
 
 _migrator = make_engine("migrator", get_settings().mysql_test_database)
 

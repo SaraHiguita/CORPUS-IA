@@ -76,6 +76,15 @@ class Settings(BaseSettings):
     analytics_user_window_seconds: int = 60  # ... in this window
     pdf_font_dir: Path = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
 
+    # Agents (phase 5)
+    agent_max_tokens_per_turn: int = 16_000
+    agent_run_seconds: int = 300            # wall clock per execution, delegations included
+    agent_workers: int = 4                  # executions running at once on this server
+    agent_user_active: int = 2              # unfinished executions per user
+    agent_user_launches: int = 10           # launches per user ...
+    agent_user_window_seconds: int = 600    # ... in this window
+    agent_approval_hours: int = 24
+
     # Brute-force protection
     login_max_failures: int = 5
     lockout_base_seconds: int = 60

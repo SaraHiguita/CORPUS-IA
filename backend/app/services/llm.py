@@ -4,8 +4,9 @@
 - Server-side refusal fallback enabled by default (``fallbacks="default"``).
 - Prompt caching: automatic breakpoint on the last cacheable block; the system prompt is
   stable per organization (no timestamps or ids), so repeated turns reuse the cache.
-- The model gets NO tools: it can only produce text. Instructions hidden in documents cannot
-  trigger actions, queries or messages.
+- In chat the model gets NO tools: it can only produce text. Agents (phase 5) get tool
+  definitions, but the model only *proposes* calls: the agent runtime validates the arguments,
+  re-checks permissions and asks a person before any write (app/agents).
 - Nothing about prompts or answers is logged here.
 """
 
@@ -39,13 +40,65 @@ class ProviderError(AppError):
     pass
 
 
+@dataclass
+class ToolSpec:
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    input: Any            # untrusted: validated by the tool registry before anything runs
+
+
+@dataclass
+class ToolOutcome:
+    call_id: str
+    content: str
+    is_error: bool = False
+
+
+@dataclass
+class AgentTurn:
+    message: dict[str, Any]          # provider-native assistant message, replayed unchanged
+    text: str
+    tool_calls: list[ToolCall]
+    model: str
+    stop_reason: str | None          # "end", "tool_use", "max_tokens", "refusal" or provider-specific
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
 class Provider(Protocol):
+    """Provider-neutral contract. The agent runtime only sees these types, so replacing the
+    provider means writing one adapter, not touching agents, tools or approvals."""
+
     name: str
     model: str
 
     def stream(self, system: str, messages: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
         """Yields {"type": "delta", "text"}, {"type": "reset"} and finally {"type": "final", "result"}."""
         ...
+
+    def user_message(self, text: str) -> dict[str, Any]: ...
+
+    def tool_results_message(self, outcomes: list[ToolOutcome]) -> dict[str, Any]: ...
+
+    def agent_turn(self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec],
+                   max_tokens: int) -> AgentTurn: ...
+
+
+NOT_CONFIGURED = "El proveedor de IA no está configurado en el servidor."
+
+
+def _not_configured(exc: TypeError) -> ProviderError:
+    """Without any credential the SDK raises TypeError while building the request (nothing is sent)."""
+    if "authentication" in str(exc).lower():
+        return ProviderError(503, "ai_not_configured", NOT_CONFIGURED)
+    raise exc
 
 
 def _map_error(exc: Exception) -> ProviderError:
@@ -76,8 +129,7 @@ class ClaudeProvider:
             # With no key, the SDK falls back to an `ant auth login` profile if one exists.
             self.client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
         except anthropic.AnthropicError:
-            raise ProviderError(503, "ai_not_configured",
-                                "El proveedor de IA no está configurado en el servidor.") from None
+            raise ProviderError(503, "ai_not_configured", NOT_CONFIGURED) from None
 
     def stream(self, system: str, messages: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
         try:
@@ -100,6 +152,8 @@ class ClaudeProvider:
                 final = stream.get_final_message()
         except anthropic.AnthropicError as exc:
             raise _map_error(exc) from None
+        except TypeError as exc:
+            raise _not_configured(exc) from None
 
         u = final.usage
         yield {"type": "final", "result": TurnResult(
@@ -111,6 +165,48 @@ class ClaudeProvider:
             cache_read_tokens=getattr(u, "cache_read_input_tokens", 0) or 0,
             cache_write_tokens=getattr(u, "cache_creation_input_tokens", 0) or 0,
         )}
+
+    # ------------------------------------------------------------ agents (tool use)
+
+    def user_message(self, text: str) -> dict[str, Any]:
+        return {"role": "user", "content": [{"type": "text", "text": text}]}
+
+    def tool_results_message(self, outcomes: list[ToolOutcome]) -> dict[str, Any]:
+        return {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": o.call_id, "content": o.content, "is_error": o.is_error}
+            for o in outcomes]}
+
+    def agent_turn(self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec],
+                   max_tokens: int) -> AgentTurn:
+        try:
+            with self.client.beta.messages.stream(
+                model=self.model,
+                max_tokens=max_tokens,
+                system=[{"type": "text", "text": system}],
+                messages=messages,
+                tools=[{"name": t.name, "description": t.description, "input_schema": t.input_schema,
+                        "eager_input_streaming": True} for t in tools],
+                output_config={"effort": self.effort},
+                cache_control={"type": "ephemeral"},
+                betas=[FALLBACK_BETA],
+                fallbacks="default",
+            ) as stream:
+                final = stream.get_final_message()
+        except anthropic.AnthropicError as exc:
+            raise _map_error(exc) from None
+        except TypeError as exc:
+            raise _not_configured(exc) from None
+        content = [b.model_dump(mode="json", exclude_none=True) for b in final.content]
+        last_fallback = max((i for i, b in enumerate(content) if b.get("type") == "fallback"), default=-1)
+        visible = content[last_fallback + 1:]
+        stop = {"end_turn": "end", "tool_use": "tool_use"}.get(final.stop_reason or "", final.stop_reason)
+        return AgentTurn(
+            message={"role": "assistant", "content": content},
+            text="".join(b.get("text", "") for b in visible if b.get("type") == "text").strip(),
+            tool_calls=[ToolCall(id=b["id"], name=b.get("name", ""), input=b.get("input"))
+                        for b in visible if b.get("type") == "tool_use"],
+            model=final.model, stop_reason=stop,
+            input_tokens=final.usage.input_tokens or 0, output_tokens=final.usage.output_tokens or 0)
 
 
 _override: Provider | None = None

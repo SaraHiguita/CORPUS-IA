@@ -4,6 +4,7 @@ import { useAuth } from './context/auth'
 import AppLayout from './layouts/AppLayout'
 import Account from './pages/Account'
 import Admin from './pages/Admin'
+import Agents from './pages/Agents'
 import Assistant from './pages/Assistant'
 import Analytics from './pages/Analytics'
 import Documents from './pages/Documents'
@@ -31,7 +32,8 @@ function RequireAuth() {
 
 function RequireAdmin() {
   const { can } = useAuth()
-  return can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') ? <Outlet /> : <Navigate to="/" replace />
+  return can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage')
+    ? <Outlet /> : <Navigate to="/" replace />
 }
 
 function PasswordGate() {
@@ -54,6 +56,7 @@ export default function App() {
           <Route path="asistente" element={<Assistant />} />
           <Route path="documentos" element={<Documents />} />
           <Route path="analisis" element={<Analytics />} />
+          <Route path="agentes" element={<Agents />} />
           <Route path="cuenta" element={<Account />} />
           <Route element={<RequireAdmin />}>
             <Route path="admin" element={<Admin />} />

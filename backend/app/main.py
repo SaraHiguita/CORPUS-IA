@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.api import routes_admin, routes_analytics, routes_auth, routes_chat, routes_documents, routes_me
+from app.agents import runtime
+from app.api import (routes_admin, routes_agents, routes_analytics, routes_auth, routes_chat, routes_documents,
+                     routes_me)
 from app.core.config import get_settings
 from app.core.errors import AppError, install_error_handlers
 from app.core.middleware import SecurityMiddleware
@@ -15,11 +18,21 @@ from app.db.session import get_engine
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Executions that were mid-run when the server stopped cannot resume a model turn.
+    n = runtime.recover_interrupted()
+    if n:
+        logging.getLogger("corpus.agents").warning("marked %d interrupted agent execution(s)", n)
+    yield
+
+
 def create_app() -> FastAPI:
     s = get_settings()
     dev = s.environment == "development"
     app = FastAPI(
         title=s.app_name,
+        lifespan=lifespan,
         docs_url="/api/docs" if dev else None,
         redoc_url=None,
         openapi_url="/api/openapi.json" if dev else None,
@@ -42,7 +55,7 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     for r in (health, routes_auth.router, routes_me.router, routes_admin.router, routes_chat.router,
-              routes_chat.admin, routes_documents.router, routes_analytics.router):
+              routes_chat.admin, routes_documents.router, routes_analytics.router, routes_agents.router):
         app.include_router(r)
 
     # Same-origin in practice (Vite proxy / reverse proxy); CORS kept explicit and narrow.
