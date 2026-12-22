@@ -134,7 +134,7 @@ Registro vivo de lo implementado, lo pendiente, las pruebas y sus resultados, lo
 | El enmascaramiento es una red de seguridad, no una garantía: no detecta datos personales en texto libre | No subir información `restringido`. Ampliar los patrones según los datos reales de la empresa |
 | El texto de los fragmentos se guarda sin cifrar en MySQL para poder buscar con FULLTEXT (el original y el chat sí van cifrados) | MySQL solo escucha en 127.0.0.1, con TLS y cuentas separadas. Valorar el cifrado del espacio de tablas (InnoDB) |
 | El límite de mensajes por usuario se guarda en memoria | Persistirlo junto con el limitador de la fase 1 |
-| La prueba con Claude real no se ha ejecutado | Ejecutar `test_claude_live.py` con una clave real y la aprobación del gasto |
+| No se ha hecho ninguna prueba con un proveedor de IA real | **Decisión del usuario (22-12-2026):** el proveedor definitivo se elegirá al final del proyecto. El usuario entregará entonces la configuración. Hasta entonces no se configura ninguna clave: el asistente sigue desactivado y, si se activa, falla de forma controlada. Ese día se escribirá el adaptador del proveedor elegido (interfaz `Provider` en `services/llm.py`) y se ejecutarán las pruebas reales |
 
 ### Limitaciones conocidas
 
