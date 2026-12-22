@@ -95,6 +95,13 @@ class Settings(BaseSettings):
     media_decode_timeout_seconds: int = 900
     meeting_ai_max_chars: int = 400_000          # transcript characters sent to the AI provider
 
+    # Meeting platform connectors (phase 7). The OAuth redirect URI registered in each platform is
+    # PUBLIC_APP_URL + /integraciones/callback.
+    public_app_url: str = "http://localhost:5173"
+    connector_timeout_seconds: float = 20.0
+    connector_user_calls: int = 60           # platform calls per user ...
+    connector_user_window_seconds: int = 300  # ... in this window
+
     # Brute-force protection
     login_max_failures: int = 5
     lockout_base_seconds: int = 60

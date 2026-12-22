@@ -601,3 +601,71 @@ export interface MeetingActivity {
   segments: number
   files: number
 }
+// ---------------------------------------------------------------- meeting platform connectors (phase 7)
+
+export type Provider = 'teams' | 'meet' | 'zoom'
+
+export interface ConnectorCapabilities {
+  list_meetings: boolean
+  transcript: boolean
+  recording: boolean
+  participants: boolean
+  live: boolean
+  live_reason: string
+  recording_reason: string
+}
+
+export interface ConnectorConnection {
+  status: 'active' | 'expired' | 'revoked' | 'error'
+  account: string | null
+  connected_at: string
+  last_used_at: string | null
+  last_error_code: string | null
+}
+
+export interface Connector {
+  provider: Provider
+  name: string
+  available: boolean
+  import_recordings: boolean
+  capabilities: ConnectorCapabilities
+  connection: ConnectorConnection | null
+  verified: boolean
+}
+
+export interface RemoteArtifact {
+  id: string
+  kind: 'transcripcion' | 'grabacion'
+  label: string
+  format: string
+  ready: boolean
+  size_bytes: number | null
+}
+
+export interface RemoteMeeting {
+  ref: string
+  title: string
+  start: string | null
+  end: string | null
+  artifacts: RemoteArtifact[] | null
+}
+
+export interface AdminConnector {
+  provider: Provider
+  name: string
+  enabled: boolean
+  configured: boolean
+  client_id: string | null
+  has_secret: boolean
+  tenant: string | null
+  import_recordings: boolean
+  redirect_uri: string
+  capabilities: ConnectorCapabilities
+  setup: { portal: string; app_type: string; permissions: string[]; permission_type: string; notes: string[] }
+  active_connections: number
+  last_check_at: string | null
+  last_check_ok: boolean | null
+  last_error_code: string | null
+  last_success_at: string | null
+  updated_at: string | null
+}

@@ -2,14 +2,15 @@ import { useState, type FormEvent } from 'react'
 import { Button, cx, Dialog, Field, FormError, Select } from '../../components/ui'
 import { errorMessage } from '../../hooks/useApi'
 import { api } from '../../services/api'
-import type { Classification, ConsentScope, MeetingDetail, MeetingsStatus, MeetingSummary, Modality } from '../../types/api'
+import type { Classification, ConsentScope, MeetingDetail, MeetingsStatus, MeetingSummary, Modality, Provider } from '../../types/api'
 import { CLASSIFICATION_LABEL, CONSENT_METHOD_LABEL, SCOPE_LABEL } from '../../utils/format'
+import { ConnectorImport } from './ConnectorImport'
 
 type Choice = 'presencial' | 'virtual' | 'grabacion' | 'transcripcion'
 
 const CHOICES: Array<{ key: Choice; title: string; text: string }> = [
   { key: 'presencial', title: 'Reunión presencial', text: 'Capture el audio con el micrófono de este equipo. Verá en todo momento que se está grabando y podrá pausar o detener.' },
-  { key: 'virtual', title: 'Conectar reunión virtual', text: 'Teams, Google Meet o Zoom.' },
+  { key: 'virtual', title: 'Conectar reunión virtual', text: 'Traiga la transcripción o la grabación de Teams, Google Meet o Zoom con la autorización oficial de su cuenta.' },
   { key: 'grabacion', title: 'Importar grabación', text: 'Audio o video (MP3, M4A, WAV, MP4, WEBM, OGG, FLAC). Se transcribe en el servidor, sin enviarlo a terceros.' },
   { key: 'transcripcion', title: 'Importar transcripción', text: 'Archivo VTT, SRT, TXT o DOCX exportado de Teams, Zoom, Meet u otra herramienta.' },
 ]
@@ -23,13 +24,14 @@ function needed(choice: Choice): ConsentScope[] {
   return choice === 'transcripcion' ? ['transcripcion'] : ['grabacion', 'transcripcion']
 }
 
-export function NewMeetingDialog({ open, status, onClose, onCreated }: {
+export function NewMeetingDialog({ open, status, initialProvider = null, onClose, onCreated }: {
   open: boolean
+  initialProvider?: Provider | null
   status: MeetingsStatus | null
   onClose: () => void
   onCreated: (id: string, warning?: string) => void
 }) {
-  const [choice, setChoice] = useState<Choice | null>(null)
+  const [choice, setChoice] = useState<Choice | null>(initialProvider ? 'virtual' : null)
   const [title, setTitle] = useState('')
   const [series, setSeries] = useState('')
   const [classification, setClassification] = useState<Classification>('confidencial')
@@ -95,7 +97,7 @@ export function NewMeetingDialog({ open, status, onClose, onCreated }: {
   const aiOk = status?.ai_allowed_for_meetings && classification !== 'restringido'
 
   return (
-    <Dialog open={open} onClose={close} title={choice ? CHOICES.find((c) => c.key === choice)!.title : 'Nueva reunión'} wide={!choice}>
+    <Dialog open={open} onClose={close} title={choice ? CHOICES.find((c) => c.key === choice)!.title : 'Nueva reunión'} wide={!choice || choice === 'virtual'}>
       {!choice ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {CHOICES.map((c) => (
@@ -113,23 +115,8 @@ export function NewMeetingDialog({ open, status, onClose, onCreated }: {
           )}
         </div>
       ) : choice === 'virtual' ? (
-        <div className="flex flex-col gap-4 text-sm">
-          <p>
-            La conexión directa con Teams, Google Meet y Zoom todavía <strong>no está disponible</strong>: requiere integraciones oficiales con cada
-            plataforma y la autorización de su organización, y se habilitará solo cuando se haya probado con esas plataformas.
-            CORPUS AI nunca entra a una reunión sin autorización ni guarda contraseñas de reuniones.
-          </p>
-          <p>Mientras tanto, puede traer la reunión de cualquiera de estas formas:</p>
-          <ul className="list-disc space-y-1 pl-5 text-tx-2">
-            <li>Descargue la <strong>transcripción</strong> desde la plataforma (Teams y Zoom la exportan como VTT o DOCX; Meet, como documento) e impórtela.</li>
-            <li>Descargue la <strong>grabación</strong> autorizada e impórtela para transcribirla aquí.</li>
-          </ul>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" onClick={() => setChoice(null)}>Volver</Button>
-            <Button variant="secondary" onClick={() => pick('grabacion')}>Importar grabación</Button>
-            <Button onClick={() => pick('transcripcion')}>Importar transcripción</Button>
-          </div>
-        </div>
+        <ConnectorImport status={status} initialProvider={initialProvider} onManual={pick} onBack={() => setChoice(null)}
+          onDone={(id, warning) => { reset(); onCreated(id, warning) }} />
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Field id="nm-title" label="Título" required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)}

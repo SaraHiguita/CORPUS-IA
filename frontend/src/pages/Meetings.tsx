@@ -307,7 +307,9 @@ export default function Meetings() {
   const id = params.get('id')
   const tab: TabKey = TABS.find((t) => t.key === params.get('tab'))?.key ?? 'panel'
   const status = useApi<MeetingsStatus>('/api/meetings/status')
-  const [creating, setCreating] = useState(false)
+  const connectTo = params.get('conectar')
+  const initialProvider = connectTo === 'teams' || connectTo === 'meet' || connectTo === 'zoom' ? connectTo : null
+  const [creating, setCreating] = useState(!!initialProvider)
   const [refreshKey, setRefreshKey] = useState(0)
 
   const open = (meetingId: string) => setParams({ id: meetingId })
@@ -350,7 +352,8 @@ export default function Meetings() {
       {tab === 'seguimiento' && <FollowUpTab open={open} />}
       {tab === 'informes' && <ReportsTab open={open} />}
 
-      <NewMeetingDialog open={creating} status={status.data} onClose={() => setCreating(false)} onCreated={(newId, warning) => {
+      <NewMeetingDialog open={creating} status={status.data} initialProvider={initialProvider}
+        onClose={() => { setCreating(false); if (initialProvider) setParams({ tab }, { replace: true }) }} onCreated={(newId, warning) => {
         setCreating(false)
         if (warning) toast('error', warning)
         else toast('success', 'Reunión creada.')

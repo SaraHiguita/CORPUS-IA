@@ -6,6 +6,7 @@ import Account from './pages/Account'
 import Admin from './pages/Admin'
 import Agents from './pages/Agents'
 import Assistant from './pages/Assistant'
+import ConnectorCallback from './pages/ConnectorCallback'
 import Analytics from './pages/Analytics'
 import Documents from './pages/Documents'
 import ForcePasswordChange from './pages/ForcePasswordChange'
@@ -26,14 +27,14 @@ function RequireAuth() {
   const { me, loading } = useAuth()
   const location = useLocation()
   if (loading) return <Splash />
-  if (!me) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (!me) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   if (me.must_change_password) return <Navigate to="/crear-contrasena" replace />
   return <Outlet />
 }
 
 function RequireAdmin() {
   const { can } = useAuth()
-  return can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage')
+  return can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage') || can('integrations:manage')
     ? <Outlet /> : <Navigate to="/" replace />
 }
 
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="analisis" element={<Analytics />} />
           <Route path="agentes" element={<Agents />} />
           <Route path="reuniones" element={<Meetings />} />
+          <Route path="integraciones/callback" element={<ConnectorCallback />} />
           <Route path="cuenta" element={<Account />} />
           <Route element={<RequireAdmin />}>
             <Route path="admin" element={<Admin />} />

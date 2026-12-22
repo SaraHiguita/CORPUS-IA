@@ -22,9 +22,10 @@ faster-whisper>=1.2
 av>=19
 numpy>=2.3
 python-docx>=1.2
+# Meeting platform connectors (phase 7): Microsoft Graph, Google Meet REST API, Zoom API
+httpx>=0.28
 
 # Tests and security tooling
 pytest>=8.4
-httpx>=0.28
 bandit>=1.8
 pip-audit>=2.9

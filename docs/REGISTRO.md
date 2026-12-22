@@ -330,3 +330,62 @@ Registro vivo de lo implementado, lo pendiente, las pruebas y sus resultados, lo
 - Transcripción solo en CPU: una reunión de 1 hora tarda unos 20–25 minutos.
 - La captura presencial usa un micrófono por reunión.
 - Los temas solo se detectan automáticamente con el proveedor de IA; hasta entonces se registran a mano.
+
+## Fase 7: Integraciones de reuniones (estado: implementada; **sin probar con cuentas reales** de Teams, Meet ni Zoom; tiempo real no implementado)
+
+### Implementado
+
+| Área | Qué hay | Dónde |
+|---|---|---|
+| Arquitectura de conectores | Contrato `MeetingConnector` (capacidades declaradas, autorización, refresco, revocación, cuenta, reuniones, archivos, descarga) y registro de adaptadores. El resto del sistema solo conoce el contrato | `connectors/base.py`, `connectors/__init__.py` |
+| Microsoft Teams | Microsoft Graph v1.0 con permisos delegados: calendario (solo reuniones de Teams), reunión por `JoinWebUrl`, transcripciones (VTT; si el inquilino desactiva la atribución de hablantes, formato sin nombres) y grabaciones (opcionales) | `connectors/teams.py` |
+| Google Meet | Meet REST API v2: registros de conferencia, transcripciones, entradas y participantes (nombres). Las entradas se convierten a WebVTT sin añadir contenido y sin permitir que el texto hablado inyecte sintaxis. Grabaciones no ofrecidas (exigirían el permiso restringido de Drive) | `connectors/meet.py` |
+| Zoom | REST v2: grabaciones en la nube del usuario (ventanas de 30 días), transcripción de audio (VTT) y audio M4A (opcional). La lista de archivos se vuelve a pedir antes de descargar; solo se descarga de dominios zoom.us | `connectors/zoom.py` |
+| Configuración por organización | Permiso nuevo `integrations:manage` (propietario y administrador). Client ID, secreto cifrado de solo escritura e inquilino (Teams). Cambiar la aplicación desconecta a todos; activar exige configuración completa. Importar grabaciones está desactivado por defecto | `services/connectors.py`, `routes_connectors.py`, migración `0006` |
+| Autorización por persona | Código + PKCE S256; `state` de 32 bytes guardado como hash, 10 minutos, un solo uso y atado a persona, organización y sesión. La plataforma vuelve a una página web (`/integraciones/callback`) que entrega código y estado al servidor y limpia la dirección. Tokens cifrados con AAD por conexión; refresco automático y rotación; si el refresco se rechaza, la conexión pasa a «expirada» | `services/connectors.py`, `pages/ConnectorCallback.tsx` |
+| Importación | Crea una reunión propia (virtual, con plataforma) con la declaración de consentimiento que cubra lo importado y reutiliza el flujo de la fase 6 (importar transcripción o transcribir grabación localmente). Opción de pedir el análisis con IA. Duplicados bloqueados por huella (sin guardar identificadores de la plataforma) | `services/connectors.py` |
+| Red saliente y errores | Solo HTTPS a los dominios de cada plataforma; redirecciones manuales a dominios permitidos y sin cabecera de autorización si cambia el host; límites de tamaño; errores con códigos estables sin el cuerpo de la plataforma; registros de `httpx` limitados a advertencias; cada fallo auditado | `connectors/http.py` |
+| Interfaz | «Conectar reunión virtual» muestra cada plataforma (activada o no, conectada, capacidades, aviso de que no hay prueba real), conecta, elige reunión y archivo, pide el consentimiento e importa; mantiene las importaciones manuales. **Administración › Integraciones**: instrucciones de registro, dirección de retorno, permisos, estado «Sin verificar / Probada», comprobación con la cuenta del administrador | `pages/meetings/ConnectorImport.tsx`, `pages/admin/IntegrationsAdmin.tsx` |
+
+### Pruebas ejecutadas y resultados (22-12-2026)
+
+| Prueba | Resultado |
+|---|---|
+| `pytest` completo | **136 correctas, 1 omitida** (la prueba con IA real) |
+| `tests/test_connectors.py` (red simulada con `httpx.MockTransport` y respuestas con la forma de la documentación oficial) | 12 pruebas: configuración solo para administradores y secreto nunca devuelto ni auditado; PKCE y `state` de un solo uso ligado a la sesión; tokens cifrados en la base de datos; importación de Teams con consentimiento, duplicados y privacidad; Teams sin atribución de hablantes; errores 403/429/503/timeout/red sin filtrar el cuerpo; refresco con rotación y refresco rechazado; desconexión con revocación; invalidación al cambiar la aplicación; Meet con paginación y nombres; Zoom con grabación opcional y transcripción local; descargas fuera de zoom.us y redirecciones a la IP de metadatos rechazadas; límite de tamaño; comprobación del administrador. **No son pruebas contra las plataformas** |
+| E2E de la fase 7 (proxy de Vite + Chrome sin interfaz) | **53/53**. Incluye una llamada real al endpoint de tokens de cada plataforma con una aplicación no registrada: Microsoft respondió `invalid_grant`, Google `invalid_client` y Zoom `invalid_client`, y CORPUS lo mostró como «La plataforma no aceptó la autorización» sin filtrar la respuesta. Esto prueba el camino de red y el manejo de errores, **no** que la integración funcione |
+| E2E de las fases 1, 2–3, 4, 5 y 6 (regresión) | **36/36**, **19/19**, **15/15**, **27/27** y **61/61** |
+| `bandit -r app`; `pip-audit` | Sin hallazgos; sin vulnerabilidades conocidas (1 excepción ya documentada de Pillow) |
+| `tsc`; `vite build`; `oxlint` | Compila; lint sin errores (solo avisos ya existentes) |
+
+### Incidentes y correcciones
+
+- **URL de plataformas en los registros.** `httpx` registra cada URL en nivel INFO (se vio en las pruebas); esas URL pueden llevar enlaces de reunión o parámetros firmados. Ahora su registrador queda en WARNING.
+- Bandit señaló dos `assert` en código de producción y un falso positivo por el nombre `TOKEN`; se sustituyeron por comprobaciones explícitas y se renombró la constante.
+- En la regresión, la E2E de la fase 6 falló en el inicio de sesión del navegador después de encadenar todas las suites: era el límite de 20 inicios de sesión por IP cada 5 minutos (comportamiento correcto). Tras reiniciar el servidor de pruebas pasó 61/61.
+
+### Decisiones
+
+- **Solo permisos delegados de lectura**: cada persona autoriza su cuenta y CORPUS ve solo lo que esa cuenta ve. No se usan permisos de aplicación (leerían reuniones de toda la organización).
+- **Sin bots ni tiempo real**: Teams exige un bot de medios en Azure con Windows Server; Zoom, Meeting SDK o RTMS con revisión de Zoom y aprobación del anfitrión; Meet, un programa de vista previa. Se procesa lo oficial al terminar la reunión. Para reuniones en las que se participa desde el equipo queda la captura presencial con aviso.
+- **Consentimiento propio también al importar**: que la plataforma haya grabado no sustituye el registro de consentimiento de CORPUS.
+- **Estado honesto**: «Probada» solo tras una llamada real exitosa (comprobación del administrador o importación). Las pruebas simuladas no cambian ese estado en producción.
+- La dirección de retorno se configura con `PUBLIC_APP_URL` (por defecto `http://localhost:5173`).
+
+### Riesgos pendientes
+
+| Riesgo | Mitigación prevista |
+|---|---|
+| **Ninguna integración se ha probado con cuentas reales** | Registrar una aplicación en cada plataforma (inquilino de Microsoft 365, Google Workspace, cuenta de Zoom de pago), conectar una cuenta de prueba e importar una reunión real. Hasta entonces la interfaz las muestra «Sin verificar» |
+| Detalles que la documentación no confirma y solo una prueba real aclara: si el `joinUrl` del calendario coincide con `JoinWebUrl`; si `Calendars.ReadBasic` devuelve los datos de la reunión en línea; formato exacto del texto sin atribución de Teams; nombres de los ámbitos granulares de Zoom y soporte de PKCE; dominios a los que redirigen las descargas de Teams y Zoom | Ajustar los adaptadores tras la primera prueba real; los errores quedan auditados con el código de la plataforma |
+| Zoom puede exigir HTTPS en la dirección de retorno fuera de localhost | Publicar CORPUS con HTTPS (fase 8) y actualizar `PUBLIC_APP_URL` |
+| Si la sesión de CORPUS vence mientras la persona está en la plataforma, el código se pierde | Vuelve a iniciar la conexión; el `state` caduca a los 10 minutos |
+| Microsoft no ofrece revocación del refresh token por API | Se borran los tokens y se indica a la persona que retire el consentimiento en su cuenta |
+| El limitador de llamadas a plataformas vive en memoria | Igual que el resto de limitadores: almacenamiento compartido con varias instancias |
+
+### Limitaciones conocidas
+
+- Sin procesamiento en tiempo real ni participación del asistente en la reunión.
+- Google Meet: solo transcripciones; Google borra los registros a los 30 días.
+- Zoom: solo grabaciones en la nube.
+- Teams: la grabación solo la descarga quien organizó la reunión.

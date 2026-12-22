@@ -146,12 +146,13 @@ Pytest contra la base `corpus_ai_test` (MySQL real, no SQLite, para probar el mi
 | 8 Seguridad avanzada | Pruebas adversariales, restauración de respaldos verificada, procedimiento de incidentes |
 | 9 Producto completo | Centro de seguridad, administración e informes completos; documentación |
 
-**Estado (22-12-2026).** Las fases 1 a 6 están implementadas. Falta lo siguiente:
+**Estado (22-12-2026).** Las fases 1 a 7 están implementadas. Falta lo siguiente:
 - **Fase 2:** la prueba con un proveedor de IA real; el proveedor se elegirá al final del proyecto.
 - **Fase 3:** el OCR, porque no hay un motor instalado. Los PDF escaneados quedan en el estado `no_text`.
 - **Fase 4:** las preguntas en lenguaje natural y las recomendaciones con IA, que dependen del mismo proveedor.
 - **Fase 5:** que los agentes trabajen de verdad con un modelo; también depende del proveedor. Hasta entonces, cada tarea termina con «proveedor no configurado».
-- **Fase 6:** la transcripción local funciona y está probada con audio real. El análisis con IA (propuestas de temas, decisiones y compromisos) y el chat de la reunión dependen del proveedor; hasta entonces terminan con «proveedor no configurado» y no guardan nada. Los conectores con Teams, Meet y Zoom son de la fase 7.
+- **Fase 6:** la transcripción local funciona y está probada con audio real. El análisis con IA (propuestas de temas, decisiones y compromisos) y el chat de la reunión dependen del proveedor; hasta entonces terminan con «proveedor no configurado» y no guardan nada. 
+- **Fase 7:** los conectores con Teams, Google Meet y Zoom están construidos y probados contra respuestas simuladas con la forma de la documentación oficial, pero **no se han probado con cuentas reales** (no hay aplicaciones registradas ni cuentas de prueba). Ninguno se declara funcional: la interfaz los muestra «sin verificar» hasta que una llamada real a la plataforma tenga éxito. El procesamiento en tiempo real durante la reunión no se implementó (ver 11f).
 
 El detalle está en [REGISTRO.md](REGISTRO.md).
 
@@ -236,7 +237,8 @@ Entrada (una de tres, todas con consentimiento declarado antes):
 | MeetingAnalysisAgent | `meetings/analysis.py` y el agente «reuniones» de la fase 5 (herramientas de solo lectura) |
 | MeetingReportService | `meetings/reports.py` |
 | MeetingAuditService | la auditoría encadenada común (acciones `meetings.*`) |
-| MeetingConnector, SpeakerDiarizationService | **No implementados.** Los conectores son de la fase 7; la diarización por voz no se hace (sin biometría) |
+| MeetingConnector | connectors/ (fase 7, ver 11f) |
+| SpeakerDiarizationService | **No implementado.** La diarización por voz no se hace (sin biometría); los nombres de hablante vienen de la plataforma o los asigna una persona |
 
 - **Acceso:** una reunión la ven su responsable y las personas con quienes la comparte (lectura o edición). Cualquier otra persona recibe 404, también los administradores, que solo ven metadatos y pueden eliminarla (por ejemplo, ante una solicitud de supresión) sin ver su contenido.
 - **Consentimiento:** tres alcances independientes (grabar, transcribir, analizar con IA). Sin el alcance necesario, la operación se rechaza con 409 y se audita. Las declaraciones son de solo inserción: triggers de MySQL impiden modificarlas o borrarlas.
@@ -244,6 +246,36 @@ Entrada (una de tres, todas con consentimiento declarado antes):
 - **Conservación:** cinco plazos independientes (grabación 30 días, transcripción 365, informes 730, compromisos 730, datos derivados 365). Se aplican al arrancar, cada hora y con `python -m app.cli apply-retention`, y se auditan como acción del sistema. La organización puede decidir no conservar grabaciones: el audio se transcribe en memoria y se descarta.
 - **Veracidad:** la IA nunca escribe hechos. Sus propuestas quedan «sin confirmar» hasta que una persona las revisa; los informes las presentan aparte y marcadas. Nunca sobrescribe un texto escrito por una persona.
 
+## 11f. Integraciones con plataformas de reunión (fase 7)
+
+```
+Administrador (integrations:manage)                         Persona (meetings:use)
+  registra la aplicación OAuth de su organización              POST /api/connectors/{p}/authorize
+  en Entra ID / Google Cloud / Zoom Marketplace                  ─► state (32 bytes, hash en BD, 10 min, un solo uso,
+  y guarda client ID + secreto (cifrado, solo escritura)            atado a persona + organización + sesión) + PKCE S256
+                                                                 ─► inicio de sesión oficial de la plataforma
+                                                               /integraciones/callback (página web) ─► POST oauth/complete
+                                                                 ─► canje del código con el verificador PKCE
+                                                                 ─► tokens cifrados (AAD: organización + conexión + uso)
+                                                               GET  meetings  ─► reuniones de su cuenta (solo lectura)
+                                                               GET  artifacts ─► transcripciones / grabaciones listas
+                                                               POST import    ─► consentimiento declarado ─► reunión propia
+                                                                                 ─► mismo flujo de la fase 6 (importar
+                                                                                    transcripción / transcribir grabación)
+```
+
+| Plataforma | API oficial y permisos (delegados, solo lectura) | Qué ofrece | Qué no |
+|---|---|---|---|
+| Microsoft Teams | Microsoft Graph v1.0: `calendarView`, `onlineMeetings?$filter=JoinWebUrl`, `transcripts/{id}/content` (VTT; si el inquilino desactiva la atribución de hablantes, texto sin nombres), `recordings/{id}/content`. Permisos: User.Read, Calendars.ReadBasic, OnlineMeetings.Read, OnlineMeetingTranscript.Read.All, OnlineMeetingRecording.Read.All (solo si se habilitan grabaciones), offline_access | Transcripción con nombres; grabación MP4 (solo la descarga quien organizó) | Revocación del token: Microsoft no ofrece endpoint; se borran los tokens y la persona retira el consentimiento en su cuenta |
+| Google Meet | Meet REST API v2: `conferenceRecords`, `transcripts`, `transcripts/{id}/entries`, `participants`. Permiso: meetings.space.readonly (sensible) + openid email | Transcripción con nombres (las entradas se convierten a WebVTT sin añadir nada) | Grabación: está en Drive y exige el permiso restringido drive.readonly; no se pide. Google borra los registros a los 30 días |
+| Zoom | REST v2: `users/me/recordings` (máx. un mes por consulta), `meetings/{uuid}/recordings`. OAuth de usuario con PKCE; el secreto va como Basic; los refresh tokens rotan | Transcripción de audio (VTT); grabación de solo audio (M4A) | Grabaciones locales (no están en la API) |
+
+- **Lo que no se hace:** entrar a una reunión, pedir o guardar contraseñas de cuentas o de reuniones, eludir salas de espera o restricciones de grabación, usar permisos de aplicación (que leerían reuniones de toda la organización).
+- **Tiempo real:** no se implementó. Teams exige un bot de medios alojado en Azure con Windows Server; Zoom, una aplicación del Meeting SDK o RTMS revisada por Zoom y aprobada por el anfitrión; la API de medios de Meet está en vista previa para desarrolladores. Ninguna de esas vías es posible en este entorno ni sin aprobación de cada plataforma. Se procesa la transcripción o la grabación oficial al terminar la reunión.
+- **Red saliente:** solo HTTPS y solo a los dominios de cada plataforma; las redirecciones se siguen a mano (máx. 3), solo a esos dominios y sin la cabecera de autorización si cambia el host; tamaño máximo por descarga (5 MB transcripción, 250 MB grabación); los registros de `httpx` se limitan a advertencias para no escribir URL con parámetros firmados. De las respuestas de error solo se conserva un código con forma de identificador; el cuerpo nunca se devuelve ni se registra.
+- **Errores:** 401 de la plataforma o refresh rechazado ⇒ la conexión pasa a «expirada» y se pide reconectar; 403 ⇒ `platform_permission` con el código de la plataforma (por ejemplo `GraphAccessToTranscriptsDisabled`); 404, 429, 5xx, tiempo agotado y fallo de red tienen códigos propios. Cada fallo se audita sin contenido.
+- **Prueba real:** `last_success_at` (importación correcta) y `last_check_*` («Comprobar con mi cuenta» del administrador) solo cambian tras una respuesta real de la plataforma. Mientras estén vacíos, la interfaz muestra «Sin verificar».
+- **Proveedor intercambiable:** el resto del sistema solo conoce `MeetingConnector` (`connectors/base.py`); una plataforma nueva es un adaptador más en el registro.
 ## Limitaciones conocidas
 
 - El limitador de intentos por IP vive en memoria: correcto para una sola instancia; con varias se debe mover a almacenamiento compartido.

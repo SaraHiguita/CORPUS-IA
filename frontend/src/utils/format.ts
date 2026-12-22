@@ -102,6 +102,14 @@ const ACTIONS: Record<string, string> = {
   'meetings.report_export': 'Informe de reunión exportado',
   'meetings.report_delete': 'Informe de reunión eliminado',
   'meetings.policy': 'Política de reuniones modificada',
+  'integrations.update': 'Integración de videoconferencia configurada',
+  'integrations.authorize_start': 'Conexión con plataforma iniciada',
+  'integrations.authorize_complete': 'Autorización de plataforma rechazada',
+  'integrations.connect': 'Cuenta de plataforma conectada',
+  'integrations.disconnect': 'Cuenta de plataforma desconectada',
+  'integrations.call': 'Llamada a plataforma fallida',
+  'integrations.import': 'Reunión importada de una plataforma',
+  'integrations.check': 'Integración comprobada',
   'meetings.retention': 'Retención aplicada',
   'org.bootstrap': 'Creación de la organización',
 }
@@ -318,4 +326,23 @@ export function formatDate(value: string | null): string {
   if (!value) return '—'
   const [y, m, d] = value.slice(0, 10).split('-').map(Number)
   return dateOnly.format(new Date(y, m - 1, d))
+}
+
+export const PROVIDER_LABEL: Record<string, string> = { teams: 'Microsoft Teams', meet: 'Google Meet', zoom: 'Zoom' }
+
+/** Stable codes from the connector API, explained in plain language. */
+export function connectorErrorLabel(code: string | null): string {
+  const map: Record<string, string> = {
+    reconnect_required: 'La autorización venció o fue revocada; hay que volver a conectar.',
+    platform_permission: 'La plataforma negó el acceso (permisos o directivas de la organización).',
+    platform_not_found: 'La plataforma no encontró el recurso.',
+    platform_rate_limited: 'La plataforma limitó las solicitudes temporalmente.',
+    platform_unavailable: 'La plataforma no estaba disponible.',
+    platform_unreachable: 'No hubo comunicación con la plataforma.',
+    platform_timeout: 'La plataforma tardó demasiado en responder.',
+    platform_bad_response: 'La plataforma devolvió una respuesta no válida.',
+    platform_file_too_large: 'El archivo superaba el tamaño permitido.',
+    oauth_failed: 'La plataforma no aceptó la autorización.',
+  }
+  return code ? map[code] ?? 'Error de la plataforma.' : ''
 }
