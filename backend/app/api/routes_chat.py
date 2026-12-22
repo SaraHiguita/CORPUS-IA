@@ -3,21 +3,24 @@
 from __future__ import annotations
 
 from datetime import datetime
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthContext, require
 from app.core.config import get_settings
+from app.core.errors import AppError
+from app.core.ratelimit import limiter
 from app.core.security import utcnow
 from app.db.session import get_db
 from app.models import AiUsage, Document, User
 from app.schemas.chat import (AiSettingsIn, AiSettingsOut, ChatStatusOut, ConversationDetailOut, ConversationOut,
                               MessageIn, RenameIn, UsageRowOut)
 from app.schemas.common import Message
-from app.services import chat, documents
+from app.services import chat, chat_export, documents
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 admin = APIRouter(prefix="/api/admin/ai", tags=["admin"])
@@ -62,10 +65,27 @@ def delete(conversation_id: str, ctx: AuthContext = Depends(require("ai:use")), 
 
 @router.post("/messages")
 def send(body: MessageIn, ctx: AuthContext = Depends(require("ai:use")), db: Session = Depends(get_db)):
+    if any(len(a) > 36 for a in body.attachments):
+        raise AppError(400, "invalid_attachment", "Adjunto no válido.")
     turn = chat.prepare_turn(db, ctx.actor_ctx(), ctx.membership.department_id, ctx.org.name,
-                             body.conversation_id, body.content, body.use_documents)
+                             body.conversation_id, body.content, body.use_documents,
+                             attachment_ids=body.attachments, knowledge_base_id=body.knowledge_base_id)
     return StreamingResponse(chat.run_turn(turn), media_type="text/event-stream",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@router.get("/conversations/{conversation_id}/export")
+def export(conversation_id: str, format: str = Query("md", pattern="^(md|pdf|docx)$"),  # noqa: A002
+           ctx: AuthContext = Depends(require("ai:use")), db: Session = Depends(get_db)):
+    if not limiter.hit(f"chat-export:{ctx.user.id}", 30, 3600):
+        raise AppError(429, "rate_limited", "Demasiadas exportaciones. Inténtelo más tarde.")
+    data, media, title = chat_export.export(db, ctx.actor_ctx(), conversation_id, format, ctx.org.name,
+                                            ctx.user.full_name)
+    name = f"{title[:80]}.{format}"
+    fallback = "".join(ch if ch.isascii() and ch.isalnum() or ch in "._-" else "_" for ch in name)
+    return Response(content=data, media_type=media,
+                    headers={"Content-Disposition": f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(name)}",
+                             "Cache-Control": "no-store"})
 
 
 # ---------------------------------------------------------------- organization settings (owner)

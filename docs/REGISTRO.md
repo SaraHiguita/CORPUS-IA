@@ -79,7 +79,7 @@ Registro vivo de lo implementado, lo pendiente, las pruebas y sus resultados, lo
 
 ### Pendiente para la fase 2 (resuelto en las fases 2 y 3)
 
-- ~~Elegir el proveedor de LLM y su clave, con autorización explícita para enviarle datos.~~ Claude (Anthropic), decidido por el usuario el 22-12-2026.
+- Elegir el proveedor de LLM y su clave, con autorización explícita para enviarle datos. El usuario indicó primero Claude (Anthropic) y después, el mismo 22-12-2026, **aplazó la elección del proveedor definitivo al final del proyecto**: entregará entonces su configuración. El código de Anthropic queda como adaptador de referencia; no hay clave configurada ni pruebas con un modelo real.
 - ~~Chat con el asistente, historial cifrado y controles de inyección de instrucciones.~~
 
 ---
@@ -450,3 +450,67 @@ Registro vivo de lo implementado, lo pendiente, las pruebas y sus resultados, lo
 - Estas pruebas no demuestran que CORPUS AI sea seguro ni que cumpla la Ley 1581 de 2012; reducen riesgos conocidos y dejan evidencia.
 - No hay copias incrementales: cada respaldo es completo.
 - La detección se ejecuta cada hora, no en tiempo real (salvo el sondeo de recursos).
+
+
+---
+
+## Fase 9: Producto completo (estado: implementada y verificada; funciones con IA pendientes del proveedor)
+
+### Implementado
+
+| Área | Qué hay | Dónde |
+|---|---|---|
+| Bases de conocimiento | Colecciones de documentos por organización (nombre único). Agrupar **no concede acceso**: listas, recuentos, búsquedas y respuestas vuelven a aplicar el filtro de acceso y el techo de clasificación. Crear y editar requiere `documents:manage`; usarlas, `ai:use` | `services/knowledge.py`, `routes_documents.py` (`/api/knowledge-bases`), `pages/documents/Knowledge.tsx`, migración `0008` |
+| Comparación de documentos | Diferencia línea a línea del texto extraído (`difflib`), con similitud, líneas agregadas y quitadas y límites de tamaño. Sin IA. Auditada sin contenido | `knowledge.compare`, `GET /api/documents/compare` |
+| Asistente | Alcance elegible (todos los documentos, ninguno o una base); hasta 5 adjuntos validados en el backend (visibilidad, clasificación, número); subida de un archivo privado desde el chat; tablas Markdown en las respuestas | `services/chat.py`, `retrieval.py`, `pages/Assistant.tsx`, `components/Markdown.tsx` |
+| Exportación de conversaciones | Markdown, Word y PDF con la clasificación más alta de los documentos usados; auditada sin contenido | `services/chat_export.py` |
+| Administración | Pestaña Organización (nombre, clasificación propuesta, contacto de privacidad; solo propietario); departamentos con recuento de personas, renombrar y eliminar solo si están vacíos | `routes_admin.py`, `services/organizations.py`, `pages/admin/OrganizationAdmin.tsx`, `pages/Admin.tsx` |
+| Centro de informes | Página Informes: indicadores ejecutivos, **informe de riesgos** (indicadores fuera de meta o con anomalías, riesgos confirmados de reuniones visibles, compromisos vencidos), análisis guardados, informes de reuniones e informes de agentes | `services/report_center.py`, `routes_reports.py`, `pages/Reports.tsx` |
+| Privacidad | El contacto de privacidad de la organización se muestra en Mi cuenta › Privacidad | `pages/Account.tsx`, `docs/PRIVACIDAD.md` |
+| Optimización | Carga diferida de cada página (`React.lazy`): paquete inicial de 581 kB a 284 kB (90 kB comprimido) | `App.tsx`, `layouts/AppLayout.tsx` |
+| Documentación | `README.md` con instalación, arranque, manual de uso y manual de administración; sección 11h de la arquitectura | `README.md`, `docs/ARQUITECTURA.md` |
+
+### Pruebas ejecutadas y resultados (22-12-2026)
+
+| Prueba | Resultado |
+|---|---|
+| `pytest` completo | **425 correctas, 1 omitida** (la prueba con IA real) |
+| `tests/test_product.py` | 8/8: bases sin acceso implícito y aisladas; comparación; adjuntos (techo de clasificación → 409, privado ajeno → 404, más de 5 → 422); alcance por base en el chat; exportación md/pdf/docx con etiqueta y auditoría; configuración solo del propietario; departamentos; informe de riesgos solo con hechos confirmados y sin datos de otra organización |
+| `tests/test_pentest.py` (ampliada) | **257/257**: el inventario incluye las rutas nuevas (sin sesión → 401, sin CSRF → 403); la matriz entre organizaciones cubre bases y departamentos, y además comparación, búsqueda por base, exportación y adjuntos por parámetro |
+| E2E de la fase 9 (proxy de Vite + Chrome sin interfaz) | **78/78**: bases, comparación, adjuntos, exportación, configuración, departamentos, informe de riesgos, auditoría sin contenido, sondeo sin sesión/CSRF; pantallas nuevas en modo claro y oscuro |
+| E2E de las fases 1 a 8 (regresión) | **36/36**, **19/19**, **15/15**, **27/27**, **61/61**, **53/53** y **51/51** |
+| `bandit -r app` | Sin hallazgos |
+| `pip-audit` | 1 vulnerabilidad: Pillow 13.0.0, CVE-2026-137940 (ImageMath, división de `INT32_MIN` entre −1 con un TIFF manipulado). Sin versión corregida publicada. **No alcanzable**: la aplicación no importa Pillow ni usa ImageMath; solo lo usa `fpdf2` para imágenes, y no se insertan imágenes. Se actualizará cuando exista la corrección |
+| `tsc`; `vite build`; `oxlint` | Compila; lint sin errores (solo avisos del mismo tipo que los existentes) |
+
+### Incidentes y correcciones
+
+- El E2E inicial suponía que el propietario no ve los documentos privados de otras personas. La política vigente desde la fase 2/3 es que `documents:manage` (propietario y administrador) ve todos los documentos de la organización. La prueba se corrigió para verificar la regla real: agrupar un documento privado en una base no lo expone a nadie más (el miembro sigue sin verlo en recuentos ni búsquedas), y un miembro no puede comparar ni adjuntar el privado de otra persona.
+- En la prueba de riesgos, la fila de auditoría se tomaba de la otra organización; se filtró por organización.
+
+### Decisiones
+
+- **Las bases de conocimiento nunca conceden acceso**; son solo una forma de agrupar.
+- **La comparación es textual y sin IA**: muestra cambios exactos, no interpreta.
+- **El informe de riesgos solo incluye hechos ya registrados**: riesgos de reuniones confirmados por una persona, indicadores que no cumplen su meta y compromisos vencidos. No genera riesgos.
+- Se mantiene la navegación superior del diseño Pulso en lugar de una barra lateral.
+- No se implementan roles personalizados: los cuatro roles del sistema cubren los casos del plan y reducen el riesgo de configuraciones con privilegios excesivos.
+- No se implementa búsqueda semántica (embeddings): exigiría enviar todo el corpus a un proveedor o instalar un modelo local; se evaluará con el proveedor definitivo.
+- Las tablas y los gráficos generados por el asistente dependen del proveedor de IA; el visor ya muestra tablas Markdown.
+
+### Riesgos pendientes
+
+| Riesgo | Mitigación prevista |
+|---|---|
+| Pillow CVE-2026-137940 sin corrección publicada | No alcanzable hoy; actualizar en cuanto se publique la versión corregida y repetir `pip-audit` |
+| El propietario y el administrador ven documentos privados de toda la organización (política desde la fase 2/3) | Informarlo en la política de tratamiento; valorar con la organización si los privados deben excluirse también para `documents:manage` |
+| Las funciones con IA (chat, agentes, análisis de reuniones) no se han probado con un modelo real | Prueba completa cuando el usuario entregue la configuración del proveedor |
+| Integraciones de reuniones sin prueba con cuentas reales | Registrar aplicaciones de prueba en Teams, Meet y Zoom |
+| Sin auditoría ni prueba de penetración externas | Contratarlas antes de producción |
+
+### Limitaciones conocidas
+
+- Búsqueda de texto completo (FULLTEXT de MySQL), sin búsqueda semántica.
+- Las notificaciones son avisos dentro de la aplicación; no hay correo ni notificaciones push.
+- El nombre del perfil no lo edita la propia persona: lo cambia un administrador (decisión de diseño desde la fase 1).
+- CORPUS AI no está certificado ni auditado externamente, y estas funciones no implican cumplimiento de la Ley 1581 de 2012 sin una evaluación jurídica.

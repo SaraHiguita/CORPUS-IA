@@ -32,6 +32,10 @@ class Organization(IdMixin, TimestampMixin, Base):
     slug: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
     status: Mapped[str] = mapped_column(Enum("active", "suspended", name="org_status"),
                                         default="active", nullable=False)
+    # Phase 9 settings (owner / org:manage).
+    default_classification: Mapped[str] = mapped_column(String(20), default="interno", server_default="interno",
+                                                        nullable=False)
+    privacy_contact: Mapped[str | None] = mapped_column(String(320), nullable=True)
 
 
 class User(IdMixin, TimestampMixin, Base):

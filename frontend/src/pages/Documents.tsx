@@ -5,8 +5,9 @@ import { useAuth } from '../context/auth'
 import { useToast } from '../context/toast'
 import { errorMessage, useApi } from '../hooks/useApi'
 import { api, download } from '../services/api'
-import type { Classification, Department, DocumentItem, SearchHit, Visibility } from '../types/api'
+import type { Classification, Department, DocumentItem, KnowledgeBase, SearchHit, Visibility } from '../types/api'
 import { CLASSIFICATION_LABEL, formatBytes, formatRelative, VISIBILITY_LABEL } from '../utils/format'
+import { CompareDialog, KnowledgeCard, MembershipDialog } from './documents/Knowledge'
 
 const ACCEPT = '.pdf,.docx,.txt,.md,.csv'
 const MAX_MB = 20
@@ -20,10 +21,12 @@ const CLASS_HELP: Record<Classification, string> = {
 
 function UploadCard({ depts, onUploaded }: { depts: Department[]; onUploaded: () => void }) {
   const toast = useToast()
+  const { me } = useAuth()
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [title, setTitle] = useState('')
-  const [classification, setClassification] = useState<Classification>('interno')
+  // Starts at the organization's default (Administración › Organización); the person can change it.
+  const [classification, setClassification] = useState<Classification>(me?.organization.default_classification ?? 'interno')
   const [visibility, setVisibility] = useState<Visibility>('organization')
   const [dept, setDept] = useState('')
   const [over, setOver] = useState(false)
@@ -165,13 +168,20 @@ export default function Documents() {
   const [hits, setHits] = useState<SearchHit[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [editing, setEditing] = useState<DocumentItem | null>(null)
+  const bases = useApi<KnowledgeBase[]>('/api/knowledge-bases')
+  const [kbFilter, setKbFilter] = useState('')
+  const [kbSearch, setKbSearch] = useState('')
+  const [membership, setMembership] = useState<DocumentItem | null>(null)
+  const [comparing, setComparing] = useState<{ initial: string | null } | null>(null)
+  const canManage = can('documents:manage')
 
   async function search(e: FormEvent) {
     e.preventDefault()
     if (query.trim().length < 2) return
     setSearching(true)
     try {
-      setHits(await api<SearchHit[]>(`/api/documents/search?q=${encodeURIComponent(query.trim())}`))
+      const scope = kbSearch ? `&knowledge_base_id=${encodeURIComponent(kbSearch)}` : ''
+      setHits(await api<SearchHit[]>(`/api/documents/search?q=${encodeURIComponent(query.trim())}${scope}`))
     } catch (err) {
       toast('error', errorMessage(err))
     } finally {
@@ -191,7 +201,11 @@ export default function Documents() {
   }
 
   const deptList = depts.data ?? []
-  const list = docs.data ?? []
+  const all = docs.data ?? []
+  const list = kbFilter ? all.filter((d) => d.knowledge_bases.includes(kbFilter)) : all
+  const baseList = bases.data ?? []
+  const baseName = Object.fromEntries(baseList.map((b) => [b.id, b.name]))
+  const reloadAll = () => { docs.reload(); bases.reload() }
   return (
     <div className="flex flex-col gap-6">
       <header>
@@ -201,10 +215,17 @@ export default function Documents() {
       <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
         {can('documents:upload') && <UploadCard depts={deptList} onUploaded={docs.reload} />}
         <Card title="Buscar en los documentos">
-          <form onSubmit={search} className="flex gap-2">
+          <form onSubmit={search} className="flex flex-wrap gap-2">
             <input type="search" aria-label="Buscar en los documentos" value={query} onChange={(e) => setQuery(e.target.value)}
               placeholder="Palabras clave, por ejemplo: vacaciones" maxLength={200}
-              className="h-10 flex-1 rounded-full border border-line bg-soft px-4 text-sm outline-none focus:border-ink" />
+              className="h-10 min-w-0 flex-1 rounded-full border border-line bg-soft px-4 text-sm outline-none focus:border-ink" />
+            {baseList.length > 0 && (
+              <select aria-label="Buscar en" value={kbSearch} onChange={(e) => setKbSearch(e.target.value)}
+                className="h-10 max-w-[180px] rounded-full border border-line bg-surface px-3 text-sm">
+                <option value="">Todos los documentos</option>
+                {baseList.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            )}
             <Button type="submit" loading={searching} disabled={query.trim().length < 2}>Buscar</Button>
           </form>
           {hits !== null && (
@@ -227,7 +248,22 @@ export default function Documents() {
         </Card>
       </div>
 
-      <Card title={`Documentos disponibles${docs.data ? ` (${list.length})` : ''}`}>
+      <KnowledgeCard bases={bases.data} canManage={canManage} onChanged={reloadAll} />
+
+      <Card title={`Documentos disponibles${docs.data ? ` (${list.length})` : ''}`} action={
+        <div className="flex flex-wrap items-center gap-2">
+          {baseList.length > 0 && (
+            <select aria-label="Filtrar por base de conocimiento" value={kbFilter} onChange={(e) => setKbFilter(e.target.value)}
+              className="h-8 max-w-[200px] rounded-full border border-line bg-surface px-3 text-[13px]">
+              <option value="">Todas las bases</option>
+              {baseList.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          )}
+          {all.filter((d) => d.status === 'ready').length >= 2 && (
+            <Button size="sm" variant="secondary" onClick={() => setComparing({ initial: null })}>Comparar documentos</Button>
+          )}
+        </div>
+      }>
         {docs.loading ? <LoadingRows rows={4} /> : docs.error ? <ErrorState message={docs.error} onRetry={docs.reload} /> :
           list.length === 0 ? <EmptyState title="Aún no hay documentos">Suba políticas, manuales o actas para que el asistente pueda responder con base en ellos.</EmptyState> : (
             <div className="overflow-x-auto">
@@ -241,6 +277,11 @@ export default function Documents() {
                       <td className="py-3 pr-3">
                         <p className="font-medium">{d.title}</p>
                         <p className="text-[12.5px] text-tx-3">{d.original_filename} · {formatBytes(d.size_bytes)}{d.page_count ? ` · ${d.page_count} págs.` : ''}</p>
+                        {d.knowledge_bases.length > 0 && (
+                          <p className="mt-1 flex flex-wrap gap-1">
+                            {d.knowledge_bases.map((k) => baseName[k] && <span key={k} className="rounded-full bg-soft px-2 py-0.5 text-[11.5px] text-tx-2">{baseName[k]}</span>)}
+                          </p>
+                        )}
                       </td>
                       <td className="pr-3"><Badge tone={TONE[d.classification]}>{CLASSIFICATION_LABEL[d.classification]}</Badge></td>
                       <td className="pr-3 text-tx-2">{d.visibility === 'department' ? d.department ?? 'Departamento' : VISIBILITY_LABEL[d.visibility]}</td>
@@ -250,6 +291,8 @@ export default function Documents() {
                       <td className="whitespace-nowrap pr-3 text-[13px] text-tx-3">{d.uploaded_by_name ?? '—'} · {formatRelative(d.created_at)}</td>
                       <td className="whitespace-nowrap text-right">
                         <Button size="sm" variant="ghost" onClick={() => download(`/api/documents/${encodeURIComponent(d.id)}/download`, d.original_filename).catch((e) => toast('error', errorMessage(e)))}>Descargar</Button>
+                        {d.status === 'ready' && all.length >= 2 && <Button size="sm" variant="ghost" onClick={() => setComparing({ initial: d.id })}>Comparar</Button>}
+                        {canManage && baseList.length > 0 && <Button size="sm" variant="ghost" onClick={() => setMembership(d)}>Bases</Button>}
                         {d.can_edit && <Button size="sm" variant="ghost" onClick={() => setEditing(d)}>Editar</Button>}
                         {d.can_edit && <Button size="sm" variant="ghost" className="text-coral-ink" onClick={() => remove(d)}>Eliminar</Button>}
                       </td>
@@ -261,6 +304,8 @@ export default function Documents() {
           )}
       </Card>
       <EditDialog doc={editing} depts={deptList} onClose={() => setEditing(null)} onSaved={docs.reload} />
+      <MembershipDialog doc={membership} bases={baseList} onClose={() => setMembership(null)} onChanged={reloadAll} />
+      <CompareDialog open={!!comparing} initial={comparing?.initial ?? null} docs={all} onClose={() => setComparing(null)} />
     </div>
   )
 }

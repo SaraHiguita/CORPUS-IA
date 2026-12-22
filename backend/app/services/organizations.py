@@ -5,14 +5,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, forbidden, not_found
 from app.core.permissions import PERMISSIONS, SYSTEM_ROLES
 from app.core.security import generate_temporary_password, hash_password, utcnow
-from app.models import Department, Membership, Organization, Permission, Role, User
+from app.models import Department, Document, Membership, Organization, Permission, Role, User
 from app.repositories import identity as repo
 from app.services import audit, auth
 from app.services.audit import Actor
@@ -215,6 +215,54 @@ def create_department(db: Session, ctx: ActorCtx, name: str) -> Department:
         raise AppError(409, "department_exists", "Ya existe un departamento con ese nombre.") from None
     audit.record("departments.create", "success", ctx.actor(), resource_type="department", resource_id=dep.id)
     return dep
+
+
+def rename_department(db: Session, ctx: ActorCtx, dep_id: str, name: str) -> Department:
+    dep = db.scalar(select(Department).where(Department.id == dep_id, Department.organization_id == ctx.org_id))
+    if dep is None:
+        raise not_found("Departamento")
+    dep.name = name.strip()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise AppError(409, "department_exists", "Ya existe un departamento con ese nombre.") from None
+    audit.record("departments.update", "success", ctx.actor(), resource_type="department", resource_id=dep.id)
+    return dep
+
+
+def delete_department(db: Session, ctx: ActorCtx, dep_id: str) -> None:
+    """Only an empty department can be deleted: members and department-visible documents would
+    otherwise change audience silently."""
+    dep = db.scalar(select(Department).where(Department.id == dep_id, Department.organization_id == ctx.org_id))
+    if dep is None:
+        raise not_found("Departamento")
+    members = db.scalar(select(func.count()).select_from(Membership).where(Membership.department_id == dep.id))
+    docs = db.scalar(select(func.count()).select_from(Document).where(Document.department_id == dep.id))
+    if members or docs:
+        raise AppError(409, "department_in_use", f"El departamento tiene {members} persona(s) y {docs} documento(s). "
+                                                 "Reasígnelos antes de eliminarlo.")
+    db.delete(dep)
+    db.commit()
+    audit.record("departments.delete", "success", ctx.actor(), resource_type="department", resource_id=dep_id)
+
+
+def update_settings(db: Session, ctx: ActorCtx, fields: dict) -> Organization:
+    org = get_org_or_404(db, ctx.org_id)
+    changed = []
+    if fields.get("name"):
+        org.name = " ".join(fields["name"].split())[:200]
+        changed.append("name")
+    if fields.get("default_classification"):
+        org.default_classification = fields["default_classification"]
+        changed.append("default_classification")
+    if "privacy_contact" in fields:
+        org.privacy_contact = (fields["privacy_contact"] or None)
+        changed.append("privacy_contact")
+    db.commit()
+    audit.record("org.settings", "success", ctx.actor(), resource_type="organization", resource_id=org.id,
+                 details={"fields": changed})
+    return org
 
 
 def get_org_or_404(db: Session, org_id: str) -> Organization:

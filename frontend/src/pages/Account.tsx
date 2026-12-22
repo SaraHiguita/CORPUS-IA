@@ -258,6 +258,7 @@ function ActivityCard() {
 
 function PrivacyCard() {
   const toast = useToast()
+  const contact = useAuth().me?.organization.privacy_contact ?? null
   const { data, loading, error, reload } = useApi<PrivacyRequestItem[]>('/api/me/privacy-requests')
   const [kind, setKind] = useState<PrivacyKind>('consulta')
   const [detail, setDetail] = useState('')
@@ -305,6 +306,12 @@ function PrivacyCard() {
           <p className="text-[13px] text-tx-3">
             Puede cerrar sus sesiones, desactivar la verificación en dos pasos y desconectar Teams, Meet o Zoom en cualquier momento desde esta página y desde Reuniones.
           </p>
+          {contact && (
+            <p className="text-[13px] text-tx-2">
+              Contacto de privacidad de su organización:{' '}
+              <a className="font-medium text-ink underline underline-offset-2" href={`mailto:${contact}`}>{contact}</a>
+            </p>
+          )}
         </div>
         <form onSubmit={submit} className="flex flex-col gap-3">
           <Select id="pr-kind" label="Nueva solicitud" value={kind} onChange={(v) => setKind(v as PrivacyKind)}

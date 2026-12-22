@@ -18,10 +18,57 @@ from app.models import Department, Document, User
 from app.repositories import identity as repo
 from app.schemas.admin import DepartmentOut
 from app.schemas.common import Message
-from app.schemas.documents import Classification, DocumentOut, DocumentUpdateIn, SearchHitOut, Visibility
-from app.services import audit, documents, retrieval
+from app.core.ratelimit import limiter
+from app.schemas.documents import (Classification, CompareOut, DocumentOut, DocumentUpdateIn, KnowledgeBaseIn,
+                                   KnowledgeBaseOut, KnowledgeBaseUpdateIn, KnowledgeDocIn, SearchHitOut, Visibility)
+from app.services import audit, documents, knowledge, retrieval
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
+kb_router = APIRouter(prefix="/api/knowledge-bases", tags=["documents"])
+
+
+# ---------------------------------------------------------------- knowledge bases (phase 9)
+
+def _kb_out(kb, n: int) -> KnowledgeBaseOut:
+    return KnowledgeBaseOut(id=kb.id, name=kb.name, description=kb.description, documents=n, created_at=kb.created_at)
+
+
+@kb_router.get("", response_model=list[KnowledgeBaseOut])
+def list_bases(ctx: AuthContext = Depends(require("ai:use")), db: Session = Depends(get_db)):
+    return [_kb_out(kb, n) for kb, n in knowledge.list_bases(db, ctx.actor_ctx(), ctx.membership.department_id)]
+
+
+@kb_router.post("", response_model=KnowledgeBaseOut, status_code=201)
+def create_base(body: KnowledgeBaseIn, ctx: AuthContext = Depends(require("documents:manage")),
+                db: Session = Depends(get_db)):
+    return _kb_out(knowledge.create_base(db, ctx.actor_ctx(), body.name, body.description), 0)
+
+
+@kb_router.patch("/{kb_id}", response_model=KnowledgeBaseOut)
+def update_base(kb_id: str, body: KnowledgeBaseUpdateIn, ctx: AuthContext = Depends(require("documents:manage")),
+                db: Session = Depends(get_db)):
+    kb = knowledge.update_base(db, ctx.actor_ctx(), kb_id, body.name, body.description)
+    return _kb_out(kb, len(knowledge.base_documents(db, ctx.actor_ctx(), ctx.membership.department_id, kb.id)))
+
+
+@kb_router.delete("/{kb_id}", response_model=Message)
+def delete_base(kb_id: str, ctx: AuthContext = Depends(require("documents:manage")), db: Session = Depends(get_db)):
+    knowledge.delete_base(db, ctx.actor_ctx(), kb_id)
+    return Message()
+
+
+@kb_router.post("/{kb_id}/documents", response_model=Message)
+def add_to_base(kb_id: str, body: KnowledgeDocIn, ctx: AuthContext = Depends(require("documents:manage")),
+                db: Session = Depends(get_db)):
+    knowledge.add_document(db, ctx.actor_ctx(), ctx.membership.department_id, kb_id, body.document_id)
+    return Message()
+
+
+@kb_router.delete("/{kb_id}/documents/{doc_id}", response_model=Message)
+def remove_from_base(kb_id: str, doc_id: str, ctx: AuthContext = Depends(require("documents:manage")),
+                     db: Session = Depends(get_db)):
+    knowledge.remove_document(db, ctx.actor_ctx(), kb_id, doc_id)
+    return Message()
 
 MEDIA = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
          "txt": "text/plain; charset=utf-8", "md": "text/markdown; charset=utf-8", "csv": "text/csv; charset=utf-8"}
@@ -34,7 +81,8 @@ def _out(db: Session, ctx: AuthContext, docs: list[Document]) -> list[DocumentOu
     deps = dict(db.execute(select(Department.id, Department.name).where(Department.id.in_(dep_ids))).all()) \
         if dep_ids else {}
     manage = "documents:manage" in ctx.permissions
-    return [DocumentOut(id=d.id, title=d.title, original_filename=d.original_filename, file_type=d.file_type,
+    bases = knowledge.bases_of_documents(db, ctx.actor_ctx(), [d.id for d in docs])
+    return [DocumentOut(knowledge_bases=bases.get(d.id, []),id=d.id, title=d.title, original_filename=d.original_filename, file_type=d.file_type,
                         size_bytes=d.size_bytes, classification=d.classification, visibility=d.visibility,
                         department_id=d.department_id, department=deps.get(d.department_id), status=d.status,
                         page_count=d.page_count, chunk_count=d.chunk_count, uploaded_by=d.uploaded_by,
@@ -64,9 +112,13 @@ async def upload(file: UploadFile = File(...), title: str | None = Form(None, ma
 
 
 @router.get("/search", response_model=list[SearchHitOut])
-def search(q: str = Query(min_length=2, max_length=200), ctx: AuthContext = Depends(require("ai:use")),
-           db: Session = Depends(get_db)):
-    hits = retrieval.search(db, ctx.actor_ctx(), ctx.membership.department_id, q, limit=20, max_classification=None)
+def search(q: str = Query(min_length=2, max_length=200),
+           knowledge_base_id: str | None = Query(None, max_length=36),
+           ctx: AuthContext = Depends(require("ai:use")), db: Session = Depends(get_db)):
+    if knowledge_base_id:
+        knowledge.get_base(db, ctx.actor_ctx(), knowledge_base_id)
+    hits = retrieval.search(db, ctx.actor_ctx(), ctx.membership.department_id, q, limit=20, max_classification=None,
+                            knowledge_base_id=knowledge_base_id)
     return [SearchHitOut(document_id=h.document_id, title=h.title, page=h.page, excerpt=h.text[:400],
                          classification=h.classification) for h in hits]
 
@@ -75,6 +127,14 @@ def search(q: str = Query(min_length=2, max_length=200), ctx: AuthContext = Depe
 def departments(ctx: AuthContext = Depends(require("documents:upload")), db: Session = Depends(get_db)):
     """Names only, so anyone who uploads can share with a department of their organization."""
     return [DepartmentOut(id=d.id, name=d.name) for d in repo.list_departments(db, ctx.org.id)]
+
+
+@router.get("/compare", response_model=CompareOut)
+def compare(a: str = Query(min_length=1, max_length=36), b: str = Query(min_length=1, max_length=36),
+            ctx: AuthContext = Depends(require("ai:use")), db: Session = Depends(get_db)):
+    if not limiter.hit(f"doc-compare:{ctx.user.id}", 60, 3600):
+        raise AppError(429, "rate_limited", "Demasiadas comparaciones. Inténtelo más tarde.")
+    return knowledge.compare(db, ctx.actor_ctx(), ctx.membership.department_id, a, b)
 
 
 @router.get("/{doc_id}", response_model=DocumentOut)

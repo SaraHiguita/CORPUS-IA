@@ -146,7 +146,7 @@ Pytest contra la base `corpus_ai_test` (MySQL real, no SQLite, para probar el mi
 | 8 Seguridad avanzada | Pruebas adversariales, restauración de respaldos verificada, procedimiento de incidentes |
 | 9 Producto completo | Centro de seguridad, administración e informes completos; documentación |
 
-**Estado (22-12-2026).** Las fases 1 a 8 están implementadas. Falta lo siguiente:
+**Estado (22-12-2026).** Las fases 1 a 9 están implementadas. Falta lo siguiente:
 - **Fase 2:** la prueba con un proveedor de IA real; el proveedor se elegirá al final del proyecto.
 - **Fase 3:** el OCR, porque no hay un motor instalado. Los PDF escaneados quedan en el estado `no_text`.
 - **Fase 4:** las preguntas en lenguaje natural y las recomendaciones con IA, que dependen del mismo proveedor.
@@ -154,6 +154,7 @@ Pytest contra la base `corpus_ai_test` (MySQL real, no SQLite, para probar el mi
 - **Fase 6:** la transcripción local funciona y está probada con audio real. El análisis con IA (propuestas de temas, decisiones y compromisos) y el chat de la reunión dependen del proveedor; hasta entonces terminan con «proveedor no configurado» y no guardan nada. 
 - **Fase 7:** los conectores con Teams, Google Meet y Zoom están construidos y probados contra respuestas simuladas con la forma de la documentación oficial, pero **no se han probado con cuentas reales** (no hay aplicaciones registradas ni cuentas de prueba). Ninguno se declara funcional: la interfaz los muestra «sin verificar» hasta que una llamada real a la plataforma tenga éxito. El procesamiento en tiempo real durante la reunión no se implementó (ver 11f).
 - **Fase 8:** respaldos cifrados con restauración verificada, gestión de incidentes, detección, centro de seguridad, derechos de los titulares y pruebas de penetración automatizadas sobre todas las rutas. Las pruebas adversariales cubren los controles alrededor del modelo; falta medir la reacción de un modelo real ante inyecciones (depende del proveedor). Sin copia fuera del equipo automatizada (ver 11g).
+- **Fase 9:** bases de conocimiento, comparación de documentos, adjuntos y alcance en el chat, exportación de conversaciones, configuración de la organización, gestión de departamentos, centro de informes con informe de riesgos, carga diferida de páginas y documentación de instalación y uso (ver 11h). La búsqueda sigue siendo de texto completo (sin búsqueda semántica) y las tablas o gráficos generados en el chat dependen del proveedor de IA.
 
 El detalle está en [REGISTRO.md](REGISTRO.md).
 
@@ -294,6 +295,22 @@ Administrador (integrations:manage)                         Persona (meetings:us
 
 Claves: `BACKUP_ENCRYPTION_KEY` es independiente de `DATA_ENCRYPTION_KEYS`; ninguna viaja en el
 respaldo. Sin ambas, un respaldo no se puede usar: deben custodiarse fuera del servidor.
+
+## 11h. Producto completo (fase 9)
+
+| Pieza | Regla de diseño | Dónde |
+|---|---|---|
+| Bases de conocimiento | Agrupan documentos; **nunca conceden acceso**. Cada lista, recuento, búsqueda y respuesta vuelve a aplicar `access_filter` y el techo de clasificación, así que dos personas ven recuentos distintos de la misma base | `services/knowledge.py`, tablas `knowledge_bases` y `knowledge_base_documents` (migración `0008`) |
+| Comparación de documentos | Diferencia textual (`difflib`) entre los fragmentos extraídos, línea a línea, con límites de tamaño. Sin IA ni interpretación; auditada sin contenido | `knowledge.compare`, `GET /api/documents/compare` |
+| Adjuntos en el chat | Hasta 5 documentos visibles para quien pregunta; se valida en el backend la visibilidad (404), la clasificación permitida (409) y el número (422). Un adjunto tiene prioridad sobre el alcance por base | `services/chat.py`, `retrieval.leading` |
+| Exportación de conversaciones | Markdown, Word o PDF. La etiqueta de clasificación es la más alta entre «interno» y los documentos citados o adjuntos; se audita el formato, no el contenido | `services/chat_export.py` |
+| Configuración de la organización | Nombre, clasificación propuesta al subir y contacto de privacidad; solo `org:manage` (propietario) | `routes_admin.py`, `pages/admin/OrganizationAdmin.tsx` |
+| Departamentos | Renombrar; eliminar solo si no tiene personas ni documentos (409 `department_in_use`), para no dejar permisos huérfanos | `services/organizations.py` |
+| Centro de informes | Reúne informes existentes (indicadores, análisis guardados, reuniones, agentes) y añade el informe de riesgos: solo hechos ya registrados — indicadores fuera de meta o con anomalías, riesgos **confirmados** de reuniones visibles y compromisos vencidos. No inventa riesgos | `services/report_center.py`, `pages/Reports.tsx` |
+| Rendimiento | Cada página se carga bajo demanda (`React.lazy`); el paquete inicial bajó de 581 kB a 284 kB | `App.tsx` |
+
+La navegación sigue siendo la barra superior del diseño Pulso (decisión de diseño), no una barra lateral.
+
 ## Limitaciones conocidas
 
 - El limitador de intentos por IP vive en memoria: correcto para una sola instancia; con varias se debe mover a almacenamiento compartido.

@@ -2,6 +2,8 @@ export interface Org {
   id: string
   name: string
   slug: string
+  default_classification: Classification
+  privacy_contact: string | null
 }
 
 export interface Me {
@@ -63,6 +65,7 @@ export interface Role {
 export interface Department {
   id: string
   name: string
+  members?: number | null
 }
 
 export interface AuditEntry {
@@ -134,6 +137,8 @@ export interface ChatMsg {
   sources: Source[]
   citations: Citation[]
   redactions: number
+  attachments?: Array<{ id: string; title: string }>
+  knowledge_base?: string | null
 }
 
 export interface ConversationDetail extends Conversation {
@@ -183,6 +188,7 @@ export interface DocumentItem {
   uploaded_by_name: string | null
   created_at: string
   can_edit: boolean
+  knowledge_bases: string[]
 }
 
 export interface SearchHit {
@@ -225,6 +231,7 @@ export interface Dataset {
   uploaded_by_name: string | null
   created_at: string
   can_edit: boolean
+  knowledge_bases: string[]
 }
 
 export interface Measure { agg: Agg; column: string | null }
@@ -765,4 +772,44 @@ export interface PrivacyRequestItem {
   overdue: boolean
   requester_name: string | null
   requester_email: string | null
+}
+/* ---------- phase 9 ---------- */
+
+export interface KnowledgeBase {
+  id: string
+  name: string
+  description: string
+  documents: number
+  created_at: string
+}
+
+export type DiffBlock =
+  | { op: 'equal'; count: number; first: string; last: string }
+  | { op: 'replace' | 'insert' | 'delete'; a_line: number; b_line: number; removed: string[]; added: string[] }
+
+export interface CompareResult {
+  a: { id: string; title: string; lines: number }
+  b: { id: string; title: string; lines: number }
+  similarity: number
+  added: number
+  removed: number
+  truncated: boolean
+  blocks: DiffBlock[]
+}
+
+export interface OrgSettings {
+  id: string
+  name: string
+  slug: string
+  default_classification: Classification
+  privacy_contact: string | null
+  created_at: string
+}
+
+export interface AgentReport {
+  execution_id: string
+  step_id: number
+  title: string
+  agent: string
+  created_at: string
 }

@@ -44,6 +44,8 @@ class OrgOut(OutModel):
     id: str
     name: str
     slug: str
+    default_classification: str = "interno"
+    privacy_contact: str | None = None
 
 
 class MeOut(OutModel):

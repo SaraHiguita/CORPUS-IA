@@ -5,9 +5,9 @@ import { Badge, Button, cx, Dialog, ErrorState, Field, LoadingRows, PulseMark } 
 import { useAuth } from '../context/auth'
 import { useToast } from '../context/toast'
 import { errorMessage, useApi } from '../hooks/useApi'
-import { api, ApiError, readEvents, request } from '../services/api'
-import type { ChatMsg, ChatStatus, Conversation, ConversationDetail, Source } from '../types/api'
-import { formatRelative } from '../utils/format'
+import { api, ApiError, download, readEvents, request } from '../services/api'
+import type { ChatMsg, ChatStatus, Conversation, ConversationDetail, DocumentItem, KnowledgeBase, Source } from '../types/api'
+import { CLASSIFICATION_LABEL, formatRelative } from '../utils/format'
 
 const SUGGESTIONS = [
   'Explícame qué puedes hacer con los documentos de la empresa y qué no.',
@@ -70,6 +70,12 @@ function MessageView({ m, onCite }: { m: ChatMsg; onCite: (n: number) => void })
   if (m.role === 'user') {
     return (
       <div className="flex flex-col items-end gap-1">
+        {(m.attachments?.length || m.knowledge_base) ? (
+          <div className="flex max-w-[78%] flex-wrap justify-end gap-1.5">
+            {m.knowledge_base && <Badge>Base: {m.knowledge_base}</Badge>}
+            {m.attachments?.map((a) => <Badge key={a.id}>📎 {a.title}</Badge>)}
+          </div>
+        ) : null}
         <div className="max-w-[78%] whitespace-pre-wrap rounded-[20px_20px_6px_20px] bg-inverse px-4 py-2.5 text-[14.5px] text-inverse-tx">
           {m.text}
         </div>
@@ -121,11 +127,14 @@ export default function Assistant() {
   const activeId = params.get('c')
   const status = useApi<ChatStatus>('/api/chat/status')
   const convs = useApi<Conversation[]>('/api/chat/conversations')
+  const bases = useApi<KnowledgeBase[]>('/api/knowledge-bases')
   const [messages, setMessages] = useState<ChatMsg[]>([])
   const [loadingConv, setLoadingConv] = useState(false)
   const [convError, setConvError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
-  const [useDocs, setUseDocs] = useState(true)
+  const [scope, setScope] = useState('all') // 'all' | 'none' | 'kb:<id>'
+  const [attached, setAttached] = useState<Array<{ id: string; title: string }>>([])
+  const [attachOpen, setAttachOpen] = useState(false)
   const [streaming, setStreaming] = useState(false)
   const [focusMsg, setFocusMsg] = useState<ChatMsg | null>(null)
   const [highlight, setHighlight] = useState<number | null>(null)
@@ -180,17 +189,21 @@ export default function Assistant() {
     const content = text.trim()
     if (!content || streaming) return
     const now = new Date().toISOString()
-    const userMsg: ChatMsg = { id: localId(), role: 'user', status: 'complete', created_at: now, text: content, sources: [], citations: [], redactions: 0 }
+    const kbId = scope.startsWith('kb:') ? scope.slice(3) : null
+    const userMsg: ChatMsg = { id: localId(), role: 'user', status: 'complete', created_at: now, text: content, sources: [], citations: [], redactions: 0,
+      attachments: attached, knowledge_base: kbId ? bases.data?.find((b) => b.id === kbId)?.name ?? null : null }
     const pending: ChatMsg = { id: localId(), role: 'assistant', status: 'streaming', created_at: now, text: '', sources: [], citations: [], redactions: 0 }
     setMessages((all) => [...all, userMsg, pending])
     setDraft('')
+    setAttached([])
     setStreaming(true)
     const ctrl = new AbortController()
     abortRef.current = ctrl
     try {
       const res = await request('/api/chat/messages', {
         method: 'POST', signal: ctrl.signal, accept: 'text/event-stream',
-        body: { content, use_documents: useDocs, ...(activeId ? { conversation_id: activeId } : {}) },
+        body: { content, use_documents: scope !== 'none', attachments: attached.map((a) => a.id),
+          ...(kbId && attached.length === 0 ? { knowledge_base_id: kbId } : {}), ...(activeId ? { conversation_id: activeId } : {}) },
       })
       await readEvents(res, (event, data) => {
         const d = data as Record<string, unknown>
@@ -312,10 +325,13 @@ export default function Assistant() {
 
       {/* Stream */}
       <section aria-label="Conversación" className="flex min-w-0 flex-col gap-4">
-        <div className="flex items-center gap-2 lg:hidden">
-          <Button size="sm" variant="secondary" onClick={() => setShowList((s) => !s)}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="secondary" className="lg:hidden" onClick={() => setShowList((s) => !s)}>
             {showList ? 'Ocultar conversaciones' : 'Conversaciones'}
           </Button>
+          {activeId && messages.length > 0 && !streaming && (
+            <ExportMenu id={activeId} title={list.find((c) => c.id === activeId)?.title ?? 'conversacion'} />
+          )}
         </div>
         {convError ? <ErrorState message={convError} /> : loadingConv ? <LoadingRows rows={4} /> : messages.length === 0 ? (
           <div className="py-10">
@@ -347,22 +363,46 @@ export default function Assistant() {
 
       {/* Dock */}
       <div className="fixed inset-x-0 bottom-4 z-20 px-4">
+        {attached.length > 0 && (
+          <div className="mx-auto mb-1.5 flex max-w-[780px] flex-wrap gap-1.5" aria-label="Documentos adjuntos">
+            {attached.map((a) => (
+              <span key={a.id} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[12px] shadow-sm">
+                📎 <span className="max-w-[200px] truncate">{a.title}</span>
+                <button type="button" aria-label={`Quitar ${a.title}`} onClick={() => setAttached((x) => x.filter((y) => y.id !== a.id))}
+                  className="ml-0.5 text-tx-3 hover:text-coral-ink">✕</button>
+              </span>
+            ))}
+          </div>
+        )}
         <form onSubmit={(e) => { e.preventDefault(); void send(draft) }}
-          className="mx-auto flex max-w-[780px] items-end gap-2 rounded-[22px] border border-line bg-surface p-2.5 pl-4 shadow-float">
+          className="mx-auto flex max-w-[780px] items-end gap-2 rounded-[22px] border border-line bg-surface p-2.5 pl-2.5 shadow-float">
+          {st.allow_documents && (
+            <button type="button" onClick={() => setAttachOpen(true)} disabled={attached.length >= 5}
+              aria-label="Adjuntar documentos" title="Adjuntar documentos (máximo 5)"
+              className="mb-0.5 grid size-9 shrink-0 place-items-center rounded-full text-tx-2 hover:bg-soft hover:text-ink disabled:opacity-40">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9" /></svg>
+            </button>
+          )}
           <label htmlFor="composer" className="sr-only">Mensaje para el asistente</label>
           <textarea id="composer" ref={inputRef} rows={1} value={draft} maxLength={20000}
             onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey}
             placeholder="Pregunte o pida algo…"
             className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[15px] outline-none placeholder:text-tx-3"
             style={{ height: `${Math.min(160, 40 + Math.max(0, draft.split('\n').length - 1) * 22)}px` }} />
-          {st.allow_documents && (
-            <button type="button" aria-pressed={useDocs} onClick={() => setUseDocs((u) => !u)}
-              title={useDocs ? 'Buscando en los documentos que usted puede ver' : 'Sin consultar documentos'}
-              className={cx('mb-1.5 hidden whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] sm:block',
-                useDocs ? 'border-coral bg-coral-soft text-coral-ink' : 'border-line text-tx-3')}>
-              {useDocs ? 'Con documentos' : 'Sin documentos'}
-            </button>
+          {st.allow_documents && attached.length === 0 && (
+            <>
+              <label htmlFor="scope" className="sr-only">Fuentes del asistente</label>
+              <select id="scope" value={scope} onChange={(e) => setScope(e.target.value)}
+                title="Qué documentos puede consultar el asistente"
+                className={cx('mb-1.5 hidden max-w-[190px] rounded-full border px-2.5 py-1 text-[12px] sm:block',
+                  scope === 'none' ? 'border-line bg-surface text-tx-3' : 'border-coral bg-coral-soft text-coral-ink')}>
+                <option value="all">Con documentos</option>
+                {(bases.data ?? []).filter((b) => b.documents > 0).map((b) => <option key={b.id} value={`kb:${b.id}`}>Base: {b.name}</option>)}
+                <option value="none">Sin documentos</option>
+              </select>
+            </>
           )}
+          {attached.length > 0 && <span className="mb-2 hidden whitespace-nowrap text-[12px] text-coral-ink sm:block">Solo adjuntos</span>}
           {streaming ? (
             <button type="button" onClick={() => abortRef.current?.abort()} aria-label="Detener respuesta"
               className="grid size-10 shrink-0 place-items-center rounded-full bg-coral text-white">■</button>
@@ -377,6 +417,9 @@ export default function Assistant() {
           {st.provider} puede equivocarse: verifique los datos importantes en las fuentes citadas.
         </p>
       </div>
+
+      <AttachDialog open={attachOpen} onClose={() => setAttachOpen(false)} already={attached}
+        onAttach={(docs) => { setAttached((x) => [...x, ...docs].slice(0, 5)); setAttachOpen(false) }} />
 
       <Dialog open={!!renaming} onClose={() => setRenaming(null)} title="Renombrar conversación">
         <form className="flex flex-col gap-4" onSubmit={async (e) => {
@@ -398,5 +441,134 @@ export default function Assistant() {
         </form>
       </Dialog>
     </div>
+  )
+}
+
+function ExportMenu({ id, title }: { id: string; title: string }) {
+  const toast = useToast()
+  const [busy, setBusy] = useState<string | null>(null)
+  const formats: Array<[string, string]> = [['md', 'Markdown'], ['docx', 'Word'], ['pdf', 'PDF']]
+  return (
+    <div className="ml-auto flex items-center gap-1 text-[13px] text-tx-3" role="group" aria-label="Exportar conversación">
+      <span className="mr-1">Exportar:</span>
+      {formats.map(([f, label]) => (
+        <Button key={f} size="sm" variant="ghost" loading={busy === f} onClick={async () => {
+          setBusy(f)
+          try {
+            await download(`/api/chat/conversations/${encodeURIComponent(id)}/export?format=${f}`, `${title.slice(0, 60)}.${f}`)
+          } catch (e) {
+            toast('error', errorMessage(e))
+          } finally {
+            setBusy(null)
+          }
+        }}>{label}</Button>
+      ))}
+    </div>
+  )
+}
+
+function AttachDialog({ open, onClose, already, onAttach }: {
+  open: boolean
+  onClose: () => void
+  already: Array<{ id: string; title: string }>
+  onAttach: (docs: Array<{ id: string; title: string }>) => void
+}) {
+  const { me } = useAuth()
+  const toast = useToast()
+  const [docs, setDocs] = useState<DocumentItem[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [filter, setFilter] = useState('')
+  const [picked, setPicked] = useState<string[]>([])
+  const [uploading, setUploading] = useState(false)
+  const room = 5 - already.length
+
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    api<DocumentItem[]>('/api/documents')
+      .then((d) => { if (alive) { setDocs(d); setError(null) } })
+      .catch((e) => alive && setError(errorMessage(e)))
+    return () => { alive = false }
+  }, [open])
+
+  function close() {
+    setPicked([])
+    setFilter('')
+    onClose()
+  }
+
+  async function uploadPrivate(file: File) {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('visibility', 'private')
+    form.append('classification', me?.organization.default_classification ?? 'interno')
+    setUploading(true)
+    try {
+      const doc = await api<DocumentItem>('/api/documents', { method: 'POST', body: form })
+      if (doc.status !== 'ready') toast('info', 'El archivo se guardó, pero no tiene texto que el asistente pueda leer.')
+      else {
+        setPicked([])
+        setFilter('')
+        onAttach([{ id: doc.id, title: doc.title }])
+      }
+    } catch (e) {
+      toast('error', errorMessage(e))
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const taken = new Set(already.map((a) => a.id))
+  const q = filter.trim().toLowerCase()
+  const list = (docs ?? []).filter((d) => d.status === 'ready' && !taken.has(d.id) && (!q || d.title.toLowerCase().includes(q)))
+  return (
+    <Dialog open={open} onClose={close} title="Adjuntar documentos">
+      <div className="flex flex-col gap-4">
+        <p className="text-[13px] text-tx-3">
+          El asistente responderá solo con los documentos adjuntos. Los restringidos (o por encima del límite que fijó la
+          organización) no se pueden enviar. Puede adjuntar {room} más.
+        </p>
+        <Field id="attach-filter" label="Buscar por título" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        {error ? <ErrorState message={error} /> : !docs ? <LoadingRows rows={3} /> : list.length === 0 ? (
+          <p className="text-[13px] text-tx-3">No hay documentos con texto que coincidan.</p>
+        ) : (
+          <ul className="flex max-h-64 flex-col overflow-y-auto rounded-xl border border-line">
+            {list.slice(0, 100).map((d) => {
+              const on = picked.includes(d.id)
+              return (
+                <li key={d.id} className="border-t border-line first:border-t-0">
+                  <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-soft">
+                    <input type="checkbox" checked={on} disabled={!on && picked.length >= room}
+                      onChange={() => setPicked((p) => (on ? p.filter((x) => x !== d.id) : [...p, d.id]))} />
+                    <span className="min-w-0 flex-1 truncate text-[14px]">{d.title}</span>
+                    <span className="text-[12px] text-tx-3">{CLASSIFICATION_LABEL[d.classification]}</span>
+                  </label>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className={cx('inline-flex h-8 cursor-pointer items-center rounded-full border border-line px-3.5 text-[13px] font-medium hover:bg-soft',
+            uploading && 'pointer-events-none opacity-50')}>
+            {uploading ? 'Subiendo…' : 'Subir un archivo privado'}
+            <input type="file" className="sr-only" accept=".pdf,.docx,.txt,.md,.csv"
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadPrivate(f) }} />
+          </label>
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
+            <Button type="button" disabled={picked.length === 0}
+              onClick={() => {
+                const chosen = (docs ?? []).filter((d) => picked.includes(d.id)).map((d) => ({ id: d.id, title: d.title }))
+                setPicked([])
+                setFilter('')
+                onAttach(chosen)
+              }}>
+              Adjuntar{picked.length > 0 ? ` (${picked.length})` : ''}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Dialog>
   )
 }

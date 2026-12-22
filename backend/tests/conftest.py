@@ -33,7 +33,7 @@ PASSWORD = "Clave-Segura-2026!"
 TABLES = ["membership_roles", "role_permissions", "refresh_tokens", "mfa_recovery_codes", "user_sessions",
           "memberships", "roles", "permissions", "departments", "users", "organizations",
           "audit_logs", "security_events", "chat_messages", "conversations", "org_ai_settings", "ai_usage",
-          "document_chunks", "documents", "analyses", "indicators", "dataset_rows", "datasets",
+          "knowledge_base_documents", "knowledge_bases", "document_chunks", "documents", "analyses", "indicators", "dataset_rows", "datasets",
           "agent_approvals", "agent_steps", "agent_executions", "agents",
           "meeting_jobs", "meeting_documents", "meeting_reports", "meeting_items", "meeting_segments",
           "meeting_files", "meeting_consents", "meeting_participants", "meeting_access", "meetings",

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
-import { cx, PulseMark } from '../components/ui'
+import { cx, LoadingRows, PulseMark } from '../components/ui'
 import { useAuth } from '../context/auth'
 import { useTheme } from '../context/theme'
 import { useToast } from '../context/toast'
@@ -131,8 +131,9 @@ export default function AppLayout() {
     ...(can('analytics:use') ? [{ to: '/analisis', label: 'Análisis' }] : []),
     ...(can('meetings:use') ? [{ to: '/reuniones', label: 'Reuniones' }] : []),
     ...(can('agents:use') ? [{ to: '/agentes', label: 'Agentes' }] : []),
+    ...(can('analytics:use') || can('meetings:use') || can('agents:use') ? [{ to: '/informes', label: 'Informes' }] : []),
     { to: '/cuenta', label: 'Mi cuenta' },
-    ...(can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage')
+    ...(can('org:manage') || can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage')
       || can('integrations:manage') || can('privacy:manage')
       ?[{ to: '/admin', label: 'Administración' }]
       : []),
@@ -144,7 +145,7 @@ export default function AppLayout() {
           <NavLink to="/" aria-label="CORPUS AI, inicio">
             <Brand />
           </NavLink>
-          <nav aria-label="Principal" className="mx-auto hidden rounded-full border border-line bg-surface p-1 lg:flex">
+          <nav aria-label="Principal" className="mx-auto hidden rounded-full border border-line bg-surface p-1 xl:flex">
             {tabs.map((t) => (
               <NavLink
                 key={t.to}
@@ -161,12 +162,12 @@ export default function AppLayout() {
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2 lg:ml-0">
+          <div className="ml-auto flex items-center gap-2 xl:ml-0">
             <ThemeToggle />
             <UserMenu />
           </div>
         </div>
-        <nav aria-label="Principal (móvil)" className="flex gap-1 overflow-x-auto px-4 pb-3 lg:hidden">
+        <nav aria-label="Principal (móvil)" className="flex gap-1 overflow-x-auto px-4 pb-3 xl:hidden">
           {tabs.map((t) => (
             <NavLink
               key={t.to}
@@ -185,7 +186,9 @@ export default function AppLayout() {
         </nav>
       </header>
       <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6">
-        <Outlet />
+        <Suspense fallback={<div className="pt-4"><LoadingRows rows={4} /></div>}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   )

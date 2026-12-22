@@ -31,7 +31,7 @@ from app.core.security import utcnow
 from app.db.session import get_sessionmaker
 from app.models import AiUsage, ChatMessage, Conversation, OrgAiSettings
 from app.models.base import new_id
-from app.services import audit, llm, retrieval
+from app.services import audit, documents, knowledge, llm, retrieval
 from app.services.organizations import ActorCtx
 
 MAX_MESSAGES_PER_CONVERSATION = 120
@@ -171,8 +171,37 @@ def _source_label(h: retrieval.Hit) -> str:
     return f"{h.title} — página {h.page}" if h.page else h.title
 
 
+MAX_ATTACHMENTS = 5
+
+
+def _attachment_hits(db: Session, ctx: ActorCtx, department_id: str | None, text: str, ids: list[str],
+                     max_classification: str, limit: int) -> tuple[list[retrieval.Hit], list[dict[str, str]]]:
+    """Attached documents: each one must be readable by this person, have text, and be within the
+    organization's classification ceiling for the provider. Nothing else is searched."""
+    allowed = retrieval.allowed_classifications(max_classification)
+    attached = []
+    for doc_id in ids:
+        doc = documents.get_document(db, ctx, department_id, doc_id)  # 404 if not visible
+        if doc.status != "ready":
+            raise AppError(409, "no_text", f"«{doc.title}» no tiene texto que el asistente pueda leer.")
+        if doc.classification not in allowed:
+            raise AppError(409, "classification_not_allowed",
+                           f"«{doc.title}» es de clasificación {doc.classification}: la organización no permite "
+                           "enviarlo al proveedor de IA.")
+        attached.append({"id": doc.id, "title": doc.title})
+    hits = retrieval.search(db, ctx, department_id, text, limit=limit, max_classification=max_classification,
+                            document_ids=ids)
+    if len(hits) < limit:
+        seen = {h.chunk_id for h in hits}
+        extra = retrieval.leading(db, ctx, department_id, ids, per_document=max(1, limit // len(ids)),
+                                  max_classification=max_classification)
+        hits += [h for h in extra if h.chunk_id not in seen][: limit - len(hits)]
+    return hits, attached
+
+
 def prepare_turn(db: Session, ctx: ActorCtx, department_id: str | None, org_name: str,
-                 conversation_id: str | None, content: str, use_documents: bool) -> Turn:
+                 conversation_id: str | None, content: str, use_documents: bool,
+                 attachment_ids: list[str] | None = None, knowledge_base_id: str | None = None) -> Turn:
     """All checks happen here, before the response starts streaming, so failures get proper HTTP codes."""
     s = get_settings()
     policy = ai_settings(db, ctx.org_id)
@@ -187,6 +216,12 @@ def prepare_turn(db: Session, ctx: ActorCtx, department_id: str | None, org_name
     text = content.strip()
     if not text:
         raise AppError(400, "empty_message", "Escriba un mensaje.")
+    ids = list(dict.fromkeys(attachment_ids or []))
+    if len(ids) > MAX_ATTACHMENTS:
+        raise AppError(400, "too_many_attachments", f"Adjunte como máximo {MAX_ATTACHMENTS} documentos.")
+    if (ids or knowledge_base_id) and not policy.allow_documents:
+        raise AppError(409, "documents_not_allowed", "La organización no permite enviar documentos al proveedor de IA.")
+    kb_name = knowledge.get_base(db, ctx, knowledge_base_id).name if knowledge_base_id else None
 
     # Conversation and history (replayed unchanged)
     if conversation_id:
@@ -206,9 +241,13 @@ def prepare_turn(db: Session, ctx: ActorCtx, department_id: str | None, org_name
 
     # Grounding: only what this user may read, within the organization's classification ceiling
     hits: list[retrieval.Hit] = []
-    if use_documents and policy.allow_documents:
+    attached: list[dict[str, str]] = []
+    if ids:
+        hits, attached = _attachment_hits(db, ctx, department_id, text, ids, policy.max_classification,
+                                          s.ai_max_document_chunks)
+    elif (use_documents or knowledge_base_id) and policy.allow_documents:
         hits = retrieval.search(db, ctx, department_id, text, limit=s.ai_max_document_chunks,
-                                max_classification=policy.max_classification)
+                                max_classification=policy.max_classification, knowledge_base_id=knowledge_base_id)
 
     clean_text, redactions = redact(text)
     blocks: list[dict[str, Any]] = []
@@ -223,7 +262,9 @@ def prepare_turn(db: Session, ctx: ActorCtx, department_id: str | None, org_name
     blocks.append({"type": "text", "text": clean_text})
 
     user_msg = ChatMessage(organization_id=ctx.org_id, conversation_id=conv.id, role="user", redactions=redactions,
-                           display_enc=encrypt_field(json.dumps({"text": text, "sources": sources, "citations": []}),
+                           display_enc=encrypt_field(json.dumps({"text": text, "sources": sources, "citations": [],
+                                                                 "attachments": attached,
+                                                                 "knowledge_base": kb_name}),
                                                      _msg_aad(conv.id, ctx.org_id, "display")),
                            api_content_enc=encrypt_field(json.dumps(blocks), api_aad))
     db.add(user_msg)

@@ -6,10 +6,13 @@ Chunks hold extracted text for full-text search (MySQL FULLTEXT, created in the 
 
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, Enum, ForeignKey, Index, Integer, String, Text
+from datetime import datetime
+
+from sqlalchemy import BigInteger, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, IdMixin, OrgScopedMixin, TimestampMixin
+from app.core.security import utcnow
+from app.models.base import Base, DateTime, IdMixin, OrgScopedMixin, TimestampMixin
 
 
 class Document(IdMixin, TimestampMixin, OrgScopedMixin, Base):
@@ -51,3 +54,26 @@ class DocumentChunk(OrgScopedMixin, Base):
     text: Mapped[str] = mapped_column(Text, nullable=False)
 
     document: Mapped[Document] = relationship(back_populates="chunks")
+
+
+class KnowledgeBase(IdMixin, TimestampMixin, OrgScopedMixin, Base):
+    """A named collection of documents (phase 9). Grouping only: it never grants access, so a
+    document in a knowledge base is still visible only to whoever could already see it."""
+
+    __tablename__ = "knowledge_bases"
+    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_knowledge_bases_org_name"),)
+
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+
+
+class KnowledgeBaseDocument(OrgScopedMixin, Base):
+    __tablename__ = "knowledge_base_documents"
+
+    knowledge_base_id: Mapped[str] = mapped_column(String(36), ForeignKey("knowledge_bases.id", ondelete="CASCADE"),
+                                                   primary_key=True)
+    document_id: Mapped[str] = mapped_column(String(36), ForeignKey("documents.id", ondelete="CASCADE"),
+                                             primary_key=True, index=True)
+    added_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)

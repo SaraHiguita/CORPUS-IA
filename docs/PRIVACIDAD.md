@@ -80,5 +80,11 @@ tratamiento de la organización y comunicarse al titular en la respuesta.
 - Política de tratamiento y aviso de privacidad (la plataforma no los genera).
 - Autorizaciones de los titulares para las finalidades anteriores.
 - Contratos de transmisión/transferencia con el proveedor de IA y, si aplica, con Microsoft/Google/Zoom.
-- Procedimiento interno de atención (responsables, canal alterno al de la plataforma).
+- Procedimiento interno de atención (responsables, canal alterno al de la plataforma). Desde la
+  fase 9, el propietario puede registrar en Administración › Organización un **contacto de
+  privacidad**; se muestra a cada persona en Mi cuenta › Privacidad. Registrar el contacto no
+  sustituye el procedimiento ni la política.
 - Registro de bases de datos ante la SIC si le aplica.
+
+Ninguna de estas funciones técnicas, por sí sola, hace que la organización cumpla la Ley 1581 de
+2012: el cumplimiento requiere una evaluación jurídica y los documentos anteriores.

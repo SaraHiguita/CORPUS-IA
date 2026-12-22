@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from app.agents import runtime
 from app.api import (routes_admin, routes_agents, routes_analytics, routes_auth, routes_chat, routes_documents,
-                     routes_connectors, routes_me, routes_meetings, routes_security)
+                     routes_connectors, routes_me, routes_meetings, routes_reports, routes_security)
 from app.core.config import get_settings
 from app.core.errors import AppError, install_error_handlers
 from app.core.middleware import SecurityMiddleware
@@ -95,7 +95,8 @@ def create_app() -> FastAPI:
     for r in (health, routes_auth.router, routes_me.router, routes_admin.router, routes_chat.router,
               routes_chat.admin, routes_documents.router, routes_analytics.router, routes_agents.router,
               routes_meetings.router, routes_meetings.admin, routes_connectors.router, routes_connectors.admin,
-              routes_security.router, routes_security.me, routes_security.privacy_admin):
+              routes_security.router, routes_security.me, routes_security.privacy_admin,
+              routes_documents.kb_router, routes_reports.router):
         app.include_router(r)
 
     # Same-origin in practice (Vite proxy / reverse proxy); CORS kept explicit and narrow.

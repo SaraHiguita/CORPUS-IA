@@ -58,6 +58,22 @@ class DepartmentIn(StrictModel):
 class DepartmentOut(OutModel):
     id: str
     name: str
+    members: int | None = None
+
+
+class OrgSettingsIn(StrictModel):
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    default_classification: Literal["publico", "interno", "confidencial", "restringido"] | None = None
+    privacy_contact: EmailStr | None = Field(default=None, max_length=320)
+
+
+class OrgSettingsOut(OutModel):
+    id: str
+    name: str
+    slug: str
+    default_classification: str
+    privacy_contact: str | None
+    created_at: datetime
 
 
 class AuditOut(OutModel):

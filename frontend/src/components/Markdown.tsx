@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 
 /**
- * Minimal Markdown for assistant answers: headings, lists, code blocks, bold, italics,
+ * Minimal Markdown for assistant answers: headings, lists, tables, code blocks, bold, italics,
  * inline code and citation markers [n]. It builds React elements only — no HTML strings,
  * no dangerouslySetInnerHTML, no links — so model output can never inject markup or script.
  */
@@ -32,6 +32,17 @@ function inline(text: string, onCite?: (n: number) => void): ReactNode[] {
   return out
 }
 
+const TABLE_ROW = /^\s*\|.*\|\s*$/
+const TABLE_SEP = /^\s*\|(\s*:?-{3,}:?\s*\|)+\s*$/
+
+function cells(row: string): string[] {
+  return row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim())
+}
+
+function isTableStart(lines: string[], i: number): boolean {
+  return TABLE_ROW.test(lines[i]) && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1])
+}
+
 export default function Markdown({ text, onCite }: { text: string; onCite?: (n: number) => void }) {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   const blocks: ReactNode[] = []
@@ -45,6 +56,29 @@ export default function Markdown({ text, onCite }: { text: string; onCite?: (n: 
       while (i < lines.length && !lines[i].startsWith('```')) code.push(lines[i++])
       i++
       blocks.push(<pre key={key++} className="overflow-x-auto rounded-xl bg-soft p-3 font-mono text-[13px] leading-relaxed">{code.join('\n')}</pre>)
+      continue
+    }
+    if (isTableStart(lines, i)) {
+      const head = cells(line)
+      i += 2
+      const rows: string[][] = []
+      while (i < lines.length && TABLE_ROW.test(lines[i])) rows.push(cells(lines[i++]))
+      blocks.push(
+        <div key={key++} className="overflow-x-auto rounded-xl border border-line">
+          <table className="w-full border-collapse text-left text-[13.5px]">
+            <thead className="bg-soft">
+              <tr>{head.map((c, j) => <th key={j} scope="col" className="px-3 py-2 font-semibold">{inline(c, onCite)}</th>)}</tr>
+            </thead>
+            <tbody>
+              {rows.map((r, j) => (
+                <tr key={j} className="border-t border-line">
+                  {head.map((_, k2) => <td key={k2} className="num px-3 py-2 align-top">{inline(r[k2] ?? '', onCite)}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      )
       continue
     }
     const h = /^(#{1,4})\s+(.*)$/.exec(line)
@@ -73,7 +107,7 @@ export default function Markdown({ text, onCite }: { text: string; onCite?: (n: 
       continue
     }
     const para: string[] = []
-    while (i < lines.length && lines[i].trim() && !lines[i].startsWith('```') && !/^(#{1,4})\s/.test(lines[i])
+    while (i < lines.length && lines[i].trim() && !lines[i].startsWith('```') && !/^(#{1,4})\s/.test(lines[i]) && !isTableStart(lines, i)
       && !/^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) para.push(lines[i++])
     blocks.push(
       <p key={key++}>

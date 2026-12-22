@@ -22,7 +22,9 @@ def me(ctx: AuthContext = Depends(get_auth), db: Session = Depends(get_db)) -> M
     u = ctx.user
     return MeOut(
         id=u.id, email=u.email, full_name=u.full_name,
-        organization=OrgOut(id=ctx.org.id, name=ctx.org.name, slug=ctx.org.slug),
+        organization=OrgOut(id=ctx.org.id, name=ctx.org.name, slug=ctx.org.slug,
+                            default_classification=ctx.org.default_classification,
+                            privacy_contact=ctx.org.privacy_contact),
         roles=sorted(ctx.role_keys), permissions=sorted(ctx.permissions),
         department=ctx.membership.department.name if ctx.membership.department else None,
         mfa_enabled=u.mfa_enabled,

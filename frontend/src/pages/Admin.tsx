@@ -10,6 +10,7 @@ import { actionLabel, formatDateTime, formatNumber, formatRelative, OUTCOME_LABE
 import { AgentsAdminTab } from './admin/AgentsAdmin'
 import { IntegrationsAdminTab } from './admin/IntegrationsAdmin'
 import { MeetingsAdminTab } from './admin/MeetingsAdmin'
+import { OrganizationAdminTab } from './admin/OrganizationAdmin'
 import { PrivacyAdminTab } from './admin/PrivacyAdmin'
 import { SecurityAdminTab } from './admin/SecurityAdmin'
 
@@ -310,6 +311,10 @@ function DepartmentsTab() {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [editing, setEditing] = useState<Department | null>(null)
+  const [deleting, setDeleting] = useState<Department | null>(null)
+  const [newName, setNewName] = useState('')
+  const [rowError, setRowError] = useState<string | null>(null)
 
   return (
     <Card title="Departamentos">
@@ -335,8 +340,73 @@ function DepartmentsTab() {
       )}
       {loading ? <LoadingRows /> : error ? <ErrorState message={error} onRetry={reload} /> :
         data && data.length > 0 ? (
-          <ul className="flex flex-wrap gap-2">{data.map((d) => <li key={d.id} className="rounded-full border border-line bg-soft px-3.5 py-1.5 text-sm">{d.name}</li>)}</ul>
+          <ul className="divide-y divide-line">
+            {data.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="flex items-center gap-2.5">
+                  <span className="text-sm font-medium">{d.name}</span>
+                  {d.members != null && <Badge>{d.members === 1 ? '1 persona' : `${d.members} personas`}</Badge>}
+                </span>
+                {can('departments:manage') && (
+                  <span className="flex gap-2">
+                    <Button size="sm" variant="ghost" onClick={() => { setEditing(d); setNewName(d.name); setRowError(null) }}>Renombrar</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setDeleting(d)}>Eliminar</Button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         ) : <EmptyState title="Aún no hay departamentos" />}
+      <Dialog open={editing !== null} onClose={() => setEditing(null)} title="Renombrar departamento">
+        <form className="flex flex-col gap-4" onSubmit={async (e) => {
+          e.preventDefault()
+          if (!editing) return
+          setBusy(true); setRowError(null)
+          try {
+            await api(`/api/admin/departments/${editing.id}`, { method: 'PATCH', body: { name: newName.trim() } })
+            toast('success', 'Departamento renombrado.')
+            setEditing(null)
+            reload()
+          } catch (err) {
+            setRowError(errorMessage(err))
+          } finally {
+            setBusy(false)
+          }
+        }}>
+          <FormError message={rowError} />
+          <Field id="dept-rename" label="Nombre" maxLength={120} value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancelar</Button>
+            <Button type="submit" loading={busy} disabled={newName.trim().length < 2}>Guardar</Button>
+          </div>
+        </form>
+      </Dialog>
+      <Dialog open={deleting !== null} onClose={() => { setDeleting(null); setRowError(null) }} title="Eliminar departamento">
+        <div className="flex flex-col gap-4">
+          <FormError message={rowError} />
+          <p className="text-sm text-tx-2">
+            Se eliminará <strong>{deleting?.name}</strong>. Solo es posible si no tiene personas ni documentos asignados;
+            la acción queda en la auditoría.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => { setDeleting(null); setRowError(null) }}>Cancelar</Button>
+            <Button variant="danger" loading={busy} onClick={async () => {
+              if (!deleting) return
+              setBusy(true); setRowError(null)
+              try {
+                await api(`/api/admin/departments/${deleting.id}`, { method: 'DELETE' })
+                toast('success', 'Departamento eliminado.')
+                setDeleting(null)
+                reload()
+              } catch (err) {
+                setRowError(errorMessage(err))
+              } finally {
+                setBusy(false)
+              }
+            }}>Eliminar</Button>
+          </div>
+        </div>
+      </Dialog>
     </Card>
   )
 }
@@ -357,7 +427,9 @@ function Pager({ offset, limit, total, onChange }: { offset: number; limit: numb
 const LIMIT = 25
 const AUDIT_ACTIONS = ['auth.login', 'auth.mfa', 'auth.logout', 'auth.refresh', 'auth.password_change', 'authz.check',
   'sessions.revoke', 'sessions.revoke_others', 'sessions.admin_revoke', 'mfa.setup_started', 'mfa.enabled', 'mfa.disable',
-  'mfa.disabled', 'mfa.recovery_codes_regenerated', 'users.add', 'users.update', 'users.password_reset', 'users.manage_denied', 'departments.create', 'org.bootstrap']
+  'mfa.disabled', 'mfa.recovery_codes_regenerated', 'users.add', 'users.update', 'users.password_reset', 'users.manage_denied', 'departments.create',
+  'departments.update', 'departments.delete', 'org.settings', 'org.bootstrap', 'knowledge.create', 'knowledge.update', 'knowledge.delete',
+  'knowledge.add_document', 'knowledge.remove_document', 'documents.compare', 'chat.export', 'reports.export']
 
 function AuditTab() {
   const [offset, setOffset] = useState(0)
@@ -538,6 +610,7 @@ export default function Admin() {
     { key: 'users', label: 'Usuarios', show: can('users:read'), el: <UsersTab /> },
     { key: 'roles', label: 'Roles', show: can('roles:read'), el: <RolesTab /> },
     { key: 'depts', label: 'Departamentos', show: can('users:read'), el: <DepartmentsTab /> },
+    { key: 'organizacion', label: 'Organización', show: can('org:manage'), el: <OrganizationAdminTab /> },
     { key: 'audit', label: 'Auditoría', show: can('audit:read'), el: <AuditTab /> },
     { key: 'security', label: 'Seguridad', show: can('security:read'), el: <SecurityAdminTab /> },
     { key: 'privacidad', label: 'Privacidad', show: can('privacy:manage'), el: <PrivacyAdminTab /> },

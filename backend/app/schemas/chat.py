@@ -12,6 +12,8 @@ class MessageIn(StrictModel):
     conversation_id: str | None = Field(default=None, max_length=36)
     content: str = Field(min_length=1, max_length=20_000)
     use_documents: bool = True
+    attachments: list[str] = Field(default_factory=list, max_length=5)
+    knowledge_base_id: str | None = Field(default=None, max_length=36)
 
 
 class RenameIn(StrictModel):

@@ -13,7 +13,8 @@ from app.db.session import get_db
 from app.models import AuditLog, Membership, SecurityEvent, User, UserSession
 from app.repositories import identity as repo
 from app.schemas.admin import (AuditOut, DepartmentIn, DepartmentOut, MemberCreatedOut, MemberCreateIn,
-                               MemberOut, MemberUpdateIn, Page, RoleOut, SecurityEventOut, TempPasswordOut)
+                               MemberOut, MemberUpdateIn, OrgSettingsIn, OrgSettingsOut, Page, RoleOut,
+                               SecurityEventOut, TempPasswordOut)
 from app.schemas.common import Message
 from app.services import audit, organizations
 
@@ -93,7 +94,44 @@ def roles(ctx: AuthContext = Depends(require("roles:read")), db: Session = Depen
 
 @router.get("/departments", response_model=list[DepartmentOut])
 def departments(ctx: AuthContext = Depends(require("users:read")), db: Session = Depends(get_db)):
-    return [DepartmentOut(id=d.id, name=d.name) for d in repo.list_departments(db, ctx.org.id)]
+    counts = dict(db.execute(select(Membership.department_id, func.count())
+                             .where(Membership.organization_id == ctx.org.id, Membership.department_id.is_not(None))
+                             .group_by(Membership.department_id)).all())
+    return [DepartmentOut(id=d.id, name=d.name, members=counts.get(d.id, 0))
+            for d in repo.list_departments(db, ctx.org.id)]
+
+
+@router.patch("/departments/{dep_id}", response_model=DepartmentOut)
+def rename_department(dep_id: str, body: DepartmentIn, ctx: AuthContext = Depends(require("departments:manage")),
+                      db: Session = Depends(get_db)):
+    d = organizations.rename_department(db, ctx.actor_ctx(), dep_id, body.name)
+    return DepartmentOut(id=d.id, name=d.name)
+
+
+@router.delete("/departments/{dep_id}", response_model=Message)
+def delete_department(dep_id: str, ctx: AuthContext = Depends(require("departments:manage")),
+                      db: Session = Depends(get_db)):
+    organizations.delete_department(db, ctx.actor_ctx(), dep_id)
+    return Message()
+
+
+# ---------------------------------------------------------------- organization settings (phase 9)
+
+def _org_out(org) -> OrgSettingsOut:
+    return OrgSettingsOut(id=org.id, name=org.name, slug=org.slug, default_classification=org.default_classification,
+                          privacy_contact=org.privacy_contact, created_at=org.created_at)
+
+
+@router.get("/organization", response_model=OrgSettingsOut)
+def get_organization(ctx: AuthContext = Depends(require("org:manage")), db: Session = Depends(get_db)):
+    return _org_out(organizations.get_org_or_404(db, ctx.org.id))
+
+
+@router.patch("/organization", response_model=OrgSettingsOut)
+def update_organization(body: OrgSettingsIn, ctx: AuthContext = Depends(require("org:manage")),
+                        db: Session = Depends(get_db)):
+    fields = {k: getattr(body, k) for k in body.model_fields_set}
+    return _org_out(organizations.update_settings(db, ctx.actor_ctx(), fields))
 
 
 @router.post("/departments", response_model=DepartmentOut, status_code=201)

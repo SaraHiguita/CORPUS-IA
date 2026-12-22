@@ -1,18 +1,22 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { PulseMark } from './components/ui'
 import { useAuth } from './context/auth'
 import AppLayout from './layouts/AppLayout'
-import Account from './pages/Account'
-import Admin from './pages/Admin'
-import Agents from './pages/Agents'
-import Assistant from './pages/Assistant'
-import ConnectorCallback from './pages/ConnectorCallback'
-import Analytics from './pages/Analytics'
-import Documents from './pages/Documents'
-import ForcePasswordChange from './pages/ForcePasswordChange'
 import Login from './pages/Login'
-import Meetings from './pages/Meetings'
-import Today from './pages/Today'
+
+// Each area loads on first visit (smaller first load; the login screen ships alone).
+const Account = lazy(() => import('./pages/Account'))
+const Admin = lazy(() => import('./pages/Admin'))
+const Agents = lazy(() => import('./pages/Agents'))
+const Analytics = lazy(() => import('./pages/Analytics'))
+const Assistant = lazy(() => import('./pages/Assistant'))
+const ConnectorCallback = lazy(() => import('./pages/ConnectorCallback'))
+const Documents = lazy(() => import('./pages/Documents'))
+const ForcePasswordChange = lazy(() => import('./pages/ForcePasswordChange'))
+const Meetings = lazy(() => import('./pages/Meetings'))
+const Reports = lazy(() => import('./pages/Reports'))
+const Today = lazy(() => import('./pages/Today'))
 
 function Splash() {
   return (
@@ -34,7 +38,7 @@ function RequireAuth() {
 
 function RequireAdmin() {
   const { can } = useAuth()
-  return can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage') || can('integrations:manage') || can('privacy:manage')
+  return can('org:manage') || can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage') || can('integrations:manage') || can('privacy:manage')
     ? <Outlet /> : <Navigate to="/" replace />
 }
 
@@ -43,7 +47,7 @@ function PasswordGate() {
   if (loading) return <Splash />
   if (!me) return <Navigate to="/login" replace />
   if (!me.must_change_password) return <Navigate to="/" replace />
-  return <ForcePasswordChange />
+  return <Suspense fallback={<Splash />}><ForcePasswordChange /></Suspense>
 }
 
 export default function App() {
@@ -61,6 +65,7 @@ export default function App() {
           <Route path="agentes" element={<Agents />} />
           <Route path="reuniones" element={<Meetings />} />
           <Route path="integraciones/callback" element={<ConnectorCallback />} />
+          <Route path="informes" element={<Reports />} />
           <Route path="cuenta" element={<Account />} />
           <Route element={<RequireAdmin />}>
             <Route path="admin" element={<Admin />} />
