@@ -85,9 +85,11 @@ AGENTS: dict[str, AgentDef] = {a.slug: a for a in (
         default=_STD, ceiling=_STD_MAX),
     AgentDef(
         slug="reuniones", name="Agente de reuniones",
-        objective="Analiza transcripciones: decisiones, compromisos y resultados de reuniones.",
-        instructions="", tools=(), default=_STD, ceiling=_STD_MAX, available=False,
-        unavailable_reason="Se habilitará en la fase 6 (Meeting Intelligence), cuando existan reuniones que analizar."),
+        objective="Analiza reuniones: decisiones, compromisos, riesgos y su evolución entre reuniones.",
+        instructions=("Busca en las reuniones del usuario y responde con lo que encuentres, indicando la reunión, "
+                      "la fecha y, si viene de la transcripción, el minuto. Distingue lo confirmado por una persona "
+                      "de las propuestas de IA sin confirmar. No atribuyas compromisos ni decisiones sin evidencia."),
+        tools=("buscar_en_reuniones", "listar_compromisos", "buscar_documentos"), default=_STD, ceiling=_STD_MAX),
     AgentDef(
         slug="supervisor", name="Agente supervisor",
         objective="Divide una tarea compleja y la reparte entre los agentes especializados.",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
@@ -9,13 +10,34 @@ from sqlalchemy import text
 
 from app.agents import runtime
 from app.api import (routes_admin, routes_agents, routes_analytics, routes_auth, routes_chat, routes_documents,
-                     routes_me)
+                     routes_me, routes_meetings)
 from app.core.config import get_settings
 from app.core.errors import AppError, install_error_handlers
 from app.core.middleware import SecurityMiddleware
-from app.db.session import get_engine
+from app.db.session import get_engine, get_sessionmaker
+from app.meetings import jobs
+from app.services import meetings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+
+RETENTION_INTERVAL_SECONDS = 3600
+
+
+def _retention_loop(stop: threading.Event) -> None:
+    """Applies each organization's meeting retention policy at startup and then every hour."""
+    log = logging.getLogger("corpus.meetings")
+    while not stop.is_set():
+        db = get_sessionmaker()()
+        try:
+            totals = meetings.apply_retention(db)
+            if any(totals.values()):
+                log.info("retention applied %s", totals)
+        except Exception as exc:  # noqa: BLE001 - keep the loop alive; retry next hour
+            log.error("retention failed type=%s", type(exc).__name__)
+        finally:
+            db.close()
+        stop.wait(RETENTION_INTERVAL_SECONDS)
 
 
 @asynccontextmanager
@@ -24,7 +46,16 @@ async def lifespan(_: FastAPI):
     n = runtime.recover_interrupted()
     if n:
         logging.getLogger("corpus.agents").warning("marked %d interrupted agent execution(s)", n)
-    yield
+    n = jobs.recover_interrupted()
+    if n:
+        logging.getLogger("corpus.meetings").warning("marked %d interrupted meeting job(s)", n)
+    stop = threading.Event()
+    if get_settings().environment != "test":
+        threading.Thread(target=_retention_loop, args=(stop,), name="meeting-retention", daemon=True).start()
+    try:
+        yield
+    finally:
+        stop.set()
 
 
 def create_app() -> FastAPI:
@@ -55,7 +86,8 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     for r in (health, routes_auth.router, routes_me.router, routes_admin.router, routes_chat.router,
-              routes_chat.admin, routes_documents.router, routes_analytics.router, routes_agents.router):
+              routes_chat.admin, routes_documents.router, routes_analytics.router, routes_agents.router,
+              routes_meetings.router, routes_meetings.admin):
         app.include_router(r)
 
     # Same-origin in practice (Vite proxy / reverse proxy); CORS kept explicit and narrow.

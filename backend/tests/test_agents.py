@@ -120,7 +120,9 @@ def test_catalog_and_authorization(app, db, org):
     agents = {a["slug"]: a for a in ana.get("/api/agents").json()}
     assert set(agents) == {"documental", "financiero", "datos", "procesos", "riesgos", "investigador", "informes",
                            "reuniones", "supervisor"}
-    assert agents["reuniones"]["available"] is False and agents["reuniones"]["enabled"] is False
+    assert agents["reuniones"]["available"] is True and agents["reuniones"]["enabled"] is True
+    assert [t["name"] for t in agents["reuniones"]["tools"]] == ["buscar_en_reuniones", "listar_compromisos",
+                                                                 "buscar_documentos"]
     assert [t["name"] for t in agents["supervisor"]["tools"]] == ["delegar_tarea"]
     writes = {t["name"] for a in agents.values() for t in a["tools"] if t["needs_approval"]}
     assert writes == {"guardar_analisis", "crear_indicador"}
@@ -129,18 +131,16 @@ def test_catalog_and_authorization(app, db, org):
     assert r.status_code == 409 and r.json()["error"]["code"] == "ai_disabled"
     owner = _as(app, "owner@a.co")
     assert owner.patch("/api/admin/ai", json={"enabled": True}).status_code == 200
-    assert launch(ana, "reuniones").json()["error"]["code"] == "agent_unavailable"
     assert launch(ana, "no-existe").status_code == 404
 
 
 def test_configuration_can_only_narrow_agents(app, db, enabled):
     admin, ana = _as(app, "admin@a.co"), _as(app, "ana@a.co")
     assert ana.patch("/api/agents/datos", json={"enabled": False}).status_code == 403
-    # Tools beyond the catalog ceiling, limits above it, or enabling an unavailable agent: refused
+    # Tools beyond the catalog ceiling or limits above it: refused
     r = admin.patch("/api/agents/documental", json={"tools": ["buscar_documentos", "consultar_datos"]})
     assert r.status_code == 422 and "consultar_datos" in r.json()["error"]["message"]
     assert admin.patch("/api/agents/documental", json={"max_steps": 16}).status_code == 422
-    assert admin.patch("/api/agents/reuniones", json={"enabled": True}).status_code == 422
     assert admin.patch("/api/agents/documental", json={"unknown": 1}).status_code == 422
     # Narrowing works and is audited
     r = admin.patch("/api/agents/datos", json={"tools": ["listar_conjuntos_datos", "consultar_datos"],
@@ -490,9 +490,10 @@ def test_supervisor_delegates_read_only(app, db, enabled):
     assert ana.post(f"/api/agents/executions/{child['id']}/cancel").status_code == 409
 
 
-def test_supervisor_cannot_delegate_to_disabled_or_unavailable_agents(app, db, enabled):
+def test_supervisor_cannot_delegate_to_disabled_agents(app, db, enabled):
     admin, ana = _as(app, "admin@a.co"), _as(app, "ana@a.co")
     assert admin.patch("/api/agents/riesgos", json={"enabled": False}).status_code == 200
+    assert admin.patch("/api/agents/reuniones", json={"enabled": False}).status_code == 200
     prov = Scripted({"calls": [("delegar_tarea", {"agente": "riesgos", "tarea": "Analiza los riesgos"}),
                                ("delegar_tarea", {"agente": "reuniones", "tarea": "Resume la reunión"}),
                                ("delegar_tarea", {"agente": "supervisor", "tarea": "Delega otra vez"})]},
@@ -501,7 +502,8 @@ def test_supervisor_cannot_delegate_to_disabled_or_unavailable_agents(app, db, e
     ex = launch(ana, "supervisor").json()
     first, second, third = prov.tool_results(2)
     assert first["is_error"] and "no está disponible" in first["content"]
-    assert second["is_error"] and third["is_error"]   # not even valid values for the field
+    assert second["is_error"] and "no está disponible" in second["content"]
+    assert third["is_error"]   # the supervisor is not even a valid value for the field
     assert ex["children"] == [] and ex["status"] == "completed"
 
 

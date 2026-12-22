@@ -20,10 +20,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.models import Dataset, OrgAiSettings
+from app.core.redaction import redact
+from app.models import Dataset, Meeting, OrgAiSettings
 from app.schemas.analytics import Agg, Chart, ColumnKey, Granularity, QuerySpec
 from app.schemas.common import StrictModel
-from app.services import analytics, datasets, insights, retrieval
+from app.services import analytics, datasets, insights, meetings, retrieval
 from app.services.organizations import ActorCtx
 
 AGENT_MAX_ROWS = 200
@@ -236,10 +237,73 @@ def _create_indicator(env: ToolEnv, a: CreateIndicatorArgs) -> ToolResult:
                       summary=f"Indicador «{ind.name}» creado", audit={"indicator": ind.id})
 
 
+# ---------------------------------------------------------------- meetings (phase 6)
+
+def _ai_meetings(env: ToolEnv) -> list:
+    """Meetings this user can open AND whose content may go to the provider: classification within the
+    ceiling, organization allows meeting analysis and participants consented to AI analysis."""
+    if not meetings.policy_for(env.db, env.ctx.org_id).allow_ai_analysis:
+        raise ToolError("La organización no permite analizar reuniones con IA.")
+    allowed = _allowed_classes(env)
+    out = []
+    for m in env.db.scalars(meetings.visible_query(env.ctx).order_by(Meeting.created_at.desc()).limit(200)):
+        if m.classification in allowed and "analisis_ia" in meetings.consented_scopes(env.db, m):
+            out.append(m)
+    return out
+
+
+class MeetingSearchArgs(StrictModel):
+    consulta: str = Field(min_length=2, max_length=300, description="Palabras clave del asunto buscado.")
+    limite: int = Field(default=10, ge=1, le=20)
+
+
+def _meeting_search(env: ToolEnv, a: MeetingSearchArgs) -> ToolResult:
+    wanted = meetings.tokens(a.consulta)
+    hits = []
+    for m in _ai_meetings(env):
+        title, when = meetings.title_of(m), meetings.reference_date(m).date().isoformat()
+        for it in meetings.items(env.db, m):
+            if it.review == "descartado":
+                continue
+            text = meetings.dec(m, "item", it.text_enc) or ""
+            score = len(wanted & meetings.tokens(text))
+            if score:
+                hits.append((score, {"reunion": title, "fecha": when, "tipo": it.kind, "texto": redact(text)[0],
+                                     "confirmado": it.review == "confirmado", "estado": it.status}))
+        for s in meetings.segments(env.db, m):
+            text = meetings.segment_text(m, s)
+            score = len(wanted & meetings.tokens(text))
+            if score >= 2 or (score and len(wanted) == 1):
+                hits.append((score - 0.5, {"reunion": title, "fecha": when, "tipo": "transcripcion",
+                                           "minuto": s.start_ms // 60000,
+                                           "hablante": meetings.segment_speaker(m, s),
+                                           "texto": redact(text)[0][:800]}))
+    hits.sort(key=lambda h: -h[0])
+    data = [h for _, h in hits[: a.limite]]
+    return ToolResult(data=data or "No se encontró nada en las reuniones disponibles.",
+                      summary=f"{len(data)} resultado(s) en reuniones", audit={"hits": len(data)})
+
+
+class CommitmentArgs(StrictModel):
+    estado: Literal["abierto", "vencido", "completado", "todos"] = "abierto"
+
+
+def _commitments(env: ToolEnv, a: CommitmentArgs) -> ToolResult:
+    eligible = {m.id for m in _ai_meetings(env)}
+    rows = meetings.commitments(env.db, env.ctx, status=None if a.estado == "todos" else a.estado)
+    data = [{"compromiso": redact(meetings.dec(m, "item", it.text_enc) or "")[0],
+             "responsable": meetings.dec(m, "responsible", it.responsible_enc) or "Sin responsable",
+             "fecha": it.due_date.isoformat() if it.due_date else None, "estado": it.status,
+             "reunion": meetings.title_of(m), "fecha_reunion": meetings.reference_date(m).date().isoformat()}
+            for it, m in rows if m.id in eligible][:100]
+    return ToolResult(data=data or "No hay compromisos con ese estado.", summary=f"{len(data)} compromiso(s)")
+
+
 # ---------------------------------------------------------------- delegation (supervisor only)
 
 class DelegateArgs(StrictModel):
-    agente: Literal["documental", "financiero", "datos", "procesos", "riesgos", "investigador", "informes"]
+    agente: Literal["documental", "financiero", "datos", "procesos", "riesgos", "investigador", "informes",
+                    "reuniones"]
     tarea: str = Field(min_length=5, max_length=2000)
 
 
@@ -278,6 +342,13 @@ TOOLS: dict[str, ToolDef] = {t.name: t for t in (
     ToolDef("crear_indicador", "Crear indicador",
             "Propone crear un indicador (KPI) sobre una columna de fecha. Requiere la aprobación del usuario.",
             CreateIndicatorArgs, ("analytics:use",), "write", _create_indicator),
+    ToolDef("buscar_en_reuniones", "Buscar en reuniones",
+            "Busca en las reuniones del usuario (temas, decisiones, compromisos, riesgos, preguntas y "
+            "transcripción). Indica si cada elemento fue confirmado por una persona o es una propuesta de IA.",
+            MeetingSearchArgs, ("meetings:use",), "read", _meeting_search),
+    ToolDef("listar_compromisos", "Listar compromisos",
+            "Lista los compromisos de las reuniones del usuario: responsable, fecha, estado y reunión de origen.",
+            CommitmentArgs, ("meetings:use",), "read", _commitments),
     ToolDef("delegar_tarea", "Delegar en otro agente",
             "Encarga una subtarea concreta a un agente especializado y devuelve su respuesta. Los subagentes solo "
             "pueden leer.", DelegateArgs, ("agents:use",), "read", _delegate),

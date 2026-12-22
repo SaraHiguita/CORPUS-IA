@@ -14,6 +14,8 @@ const productionCsp = (): Plugin => ({
       "style-src 'self'",
       "img-src 'self' data:",
       "font-src 'self'",
+      // Meeting recordings are played from a blob: fetched with the session (never a public URL).
+      "media-src 'self' blob:",
       "connect-src 'self'",
       "object-src 'none'",
       "base-uri 'none'",

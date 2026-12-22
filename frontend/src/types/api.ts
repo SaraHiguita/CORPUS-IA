@@ -405,3 +405,199 @@ export interface AgentActivity {
   tool_calls: number
   tokens: number
 }
+/* ---------------------------------------------------------------- meetings (phase 6) */
+
+export type Modality = 'presencial' | 'virtual' | 'grabacion' | 'transcripcion'
+export type MeetingRole = 'owner' | 'editor' | 'viewer'
+export type ItemKind = 'tema' | 'decision' | 'compromiso' | 'riesgo' | 'pregunta'
+export type ItemStatus = 'pendiente' | 'en_curso' | 'completado' | 'cancelado'
+export type ConsentScope = 'grabacion' | 'transcripcion' | 'analisis_ia'
+export type SectionKey = 'objective' | 'summary' | 'development' | 'conclusions' | 'next_steps'
+export type ReportTemplate = 'minuta' | 'ejecutivo' | 'detallado' | 'acta' | 'compromisos' | 'decisiones' | 'riesgos' | 'direccion' | 'departamento'
+
+export interface MeetingJob {
+  id: string
+  kind: 'transcribir_archivo' | 'transcribir_fragmento' | 'analizar'
+  status: 'queued' | 'running' | 'done' | 'failed' | 'interrupted'
+  progress: number
+  error_code: string | null
+  created_at: string
+  finished_at: string | null
+}
+
+export interface MeetingSummary {
+  id: string
+  title: string
+  series: string | null
+  modality: Modality
+  platform: string | null
+  status: 'programada' | 'en_curso' | 'procesando' | 'lista' | 'error'
+  classification: Classification
+  language: string
+  scheduled_at: string | null
+  started_at: string | null
+  ended_at: string | null
+  duration_seconds: number | null
+  capture_state: 'none' | 'capturing' | 'paused' | 'stopped'
+  ai_status: 'none' | 'queued' | 'running' | 'done' | 'failed'
+  ai_error: string | null
+  owner_id: string
+  owner_name: string | null
+  role: MeetingRole
+  created_at: string
+}
+
+export interface MeetingParticipant { id: number; name: string; speaker: string | null; user_id: string | null; source: string }
+export interface MeetingConsentInfo {
+  id: number
+  scopes: ConsentScope[]
+  method: string
+  notice_version: string
+  declared_by_name: string | null
+  declared_at: string
+  note: string | null
+}
+export interface MeetingFileInfo {
+  id: string
+  kind: 'audio' | 'video' | 'transcripcion' | 'captura'
+  name: string
+  file_type: string
+  size_bytes: number
+  duration_ms: number | null
+  created_at: string
+  purged_at: string | null
+  purge_reason: string | null
+  chunk_count: number
+}
+export interface MeetingAccessInfo { user_id: string; full_name: string; email: string; role: 'editor' | 'viewer' }
+
+export interface MeetingDetail extends MeetingSummary {
+  sections: Partial<Record<SectionKey, { text: string; source: 'manual' | 'ia' | 'ia_revisada' }>>
+  participants: MeetingParticipant[]
+  consents: MeetingConsentInfo[]
+  consented_scopes: ConsentScope[]
+  files: MeetingFileInfo[]
+  jobs: MeetingJob[]
+  access: MeetingAccessInfo[]
+  documents: Array<{ id: string; title: string }>
+  segment_count: number
+  transcript_purged_at: string | null
+  keep_recordings: boolean
+  previous_meeting_id: string | null
+}
+
+export interface MeetingSegment {
+  id: number
+  seq: number
+  start_ms: number
+  end_ms: number
+  speaker: string
+  text: string
+  original: string | null
+  source: string
+  edited: boolean
+}
+
+export interface MeetingItem {
+  id: string
+  kind: ItemKind
+  text: string
+  detail: string | null
+  decision_state: 'acordada' | 'propuesta' | 'pendiente' | null
+  origin: 'manual' | 'ia'
+  review: 'propuesto' | 'confirmado' | 'descartado'
+  evidence: number[]
+  evidence_quote: string | null
+  evidence_start_ms: number[]
+  responsible_user_id: string | null
+  responsible: string | null
+  due_date: string | null
+  status: ItemStatus | null
+  overdue: boolean
+  created_at: string
+}
+
+export interface Commitment extends MeetingItem {
+  meeting_id: string
+  meeting_title: string
+  meeting_date: string
+  can_edit: boolean
+}
+
+export interface MeetingReportInfo {
+  id: string
+  template: ReportTemplate
+  template_title: string
+  created_by_name: string | null
+  created_at: string
+  meeting_id: string
+  meeting_title: string | null
+}
+
+export interface MeetingPanel {
+  upcoming: MeetingSummary[]
+  recent: MeetingSummary[]
+  processing: Array<{ job: MeetingJob; meeting_id: string; meeting_title: string }>
+  to_confirm: number
+  due_soon: Commitment[]
+  reports: MeetingReportInfo[]
+}
+
+export interface MeetingsStatus {
+  stt_engine: string
+  stt_model: string
+  stt_installed: boolean
+  ai_enabled: boolean
+  ai_allowed_for_meetings: boolean
+  keep_recordings: boolean
+  max_duration_minutes: number
+  notice_version: string
+}
+
+export interface MeetingSearchHit {
+  meeting_id: string
+  meeting_title: string
+  date: string
+  kind: ItemKind
+  text: string
+  review: string
+  item_id: string
+}
+
+export interface CompareBlock { repeated: string[]; new: string[]; not_repeated: string[] }
+export interface MeetingCompare {
+  other_id: string | null
+  other_title: string | null
+  other_date: string | null
+  topics: CompareBlock | null
+  decisions: CompareBlock | null
+  risks: CompareBlock | null
+  open_commitments: Array<{ text: string; responsible: string | null; due_date: string | null; status: string }>
+}
+
+export interface RecurringCommitment { series: string; text: string; meetings: number; open: number }
+export interface Person { id: string; full_name: string }
+
+export interface MeetingPolicy {
+  keep_recordings: boolean
+  recording_days: number
+  transcript_days: number
+  report_days: number
+  action_item_days: number
+  derived_days: number
+  allow_ai_analysis: boolean
+  max_duration_minutes: number
+  template: { header: string; footer: string; accent: string }
+}
+
+export interface MeetingActivity {
+  id: string
+  owner_name: string
+  modality: Modality
+  status: MeetingSummary['status']
+  classification: Classification
+  created_at: string
+  duration_seconds: number | null
+  segments: number
+  files: number
+}

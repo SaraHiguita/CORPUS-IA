@@ -20,7 +20,7 @@ export function Brand() {
       <span className="grid size-9 place-items-center rounded-xl bg-inverse">
         <PulseMark live size={18} />
       </span>
-      <span className="font-display text-[17px] font-semibold tracking-tight">CORPUS AI</span>
+      <span className="whitespace-nowrap font-display text-[17px] font-semibold tracking-tight">CORPUS AI</span>
     </span>
   )
 }
@@ -129,9 +129,10 @@ export default function AppLayout() {
     { to: '/', label: 'Hoy', end: true },
     ...(can('ai:use') ? [{ to: '/asistente', label: 'Asistente' }, { to: '/documentos', label: 'Documentos' }] : []),
     ...(can('analytics:use') ? [{ to: '/analisis', label: 'Análisis' }] : []),
+    ...(can('meetings:use') ? [{ to: '/reuniones', label: 'Reuniones' }] : []),
     ...(can('agents:use') ? [{ to: '/agentes', label: 'Agentes' }] : []),
     { to: '/cuenta', label: 'Mi cuenta' },
-    ...(can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage')
+    ...(can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage')
       ? [{ to: '/admin', label: 'Administración' }]
       : []),
   ]
@@ -142,7 +143,7 @@ export default function AppLayout() {
           <NavLink to="/" aria-label="CORPUS AI, inicio">
             <Brand />
           </NavLink>
-          <nav aria-label="Principal" className="mx-auto hidden rounded-full border border-line bg-surface p-1 md:flex">
+          <nav aria-label="Principal" className="mx-auto hidden rounded-full border border-line bg-surface p-1 lg:flex">
             {tabs.map((t) => (
               <NavLink
                 key={t.to}
@@ -150,7 +151,7 @@ export default function AppLayout() {
                 end={t.end}
                 className={({ isActive }) =>
                   cx(
-                    'rounded-full px-4 py-1.5 text-sm font-medium transition',
+                    'whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition',
                     isActive ? 'bg-inverse text-inverse-tx' : 'text-tx-2 hover:text-ink',
                   )
                 }
@@ -159,12 +160,12 @@ export default function AppLayout() {
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2 md:ml-0">
+          <div className="ml-auto flex items-center gap-2 lg:ml-0">
             <ThemeToggle />
             <UserMenu />
           </div>
         </div>
-        <nav aria-label="Principal (móvil)" className="flex gap-1 overflow-x-auto px-4 pb-3 md:hidden">
+        <nav aria-label="Principal (móvil)" className="flex gap-1 overflow-x-auto px-4 pb-3 lg:hidden">
           {tabs.map((t) => (
             <NavLink
               key={t.to}

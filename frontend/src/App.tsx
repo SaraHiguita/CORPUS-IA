@@ -10,6 +10,7 @@ import Analytics from './pages/Analytics'
 import Documents from './pages/Documents'
 import ForcePasswordChange from './pages/ForcePasswordChange'
 import Login from './pages/Login'
+import Meetings from './pages/Meetings'
 import Today from './pages/Today'
 
 function Splash() {
@@ -32,7 +33,7 @@ function RequireAuth() {
 
 function RequireAdmin() {
   const { can } = useAuth()
-  return can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage')
+  return can('users:read') || can('audit:read') || can('security:read') || can('ai:configure') || can('agents:manage') || can('meetings:manage')
     ? <Outlet /> : <Navigate to="/" replace />
 }
 
@@ -57,6 +58,7 @@ export default function App() {
           <Route path="documentos" element={<Documents />} />
           <Route path="analisis" element={<Analytics />} />
           <Route path="agentes" element={<Agents />} />
+          <Route path="reuniones" element={<Meetings />} />
           <Route path="cuenta" element={<Account />} />
           <Route element={<RequireAdmin />}>
             <Route path="admin" element={<Admin />} />

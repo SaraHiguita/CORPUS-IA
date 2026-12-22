@@ -85,6 +85,16 @@ class Settings(BaseSettings):
     agent_user_window_seconds: int = 600    # ... in this window
     agent_approval_hours: int = 24
 
+    # Meetings (phase 6). Speech-to-text runs locally (faster-whisper); audio never leaves the server.
+    stt_model: str = "small"
+    stt_models_dir: Path = Path(os.environ.get("LOCALAPPDATA", str(BACKEND_DIR))) / "CorpusAI" / "models"
+    stt_threads: int = 4
+    max_media_bytes: int = 250 * 1_048_576       # uploaded audio/video
+    max_transcript_bytes: int = 5 * 1_048_576    # uploaded VTT/SRT/TXT/DOCX transcript
+    max_capture_chunk_bytes: int = 2_100_000     # one live chunk: up to ~60 s of 16 kHz mono PCM
+    media_decode_timeout_seconds: int = 900
+    meeting_ai_max_chars: int = 400_000          # transcript characters sent to the AI provider
+
     # Brute-force protection
     login_max_failures: int = 5
     lockout_base_seconds: int = 60

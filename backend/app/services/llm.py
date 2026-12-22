@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -72,6 +73,15 @@ class AgentTurn:
     output_tokens: int = 0
 
 
+@dataclass
+class StructuredResult:
+    data: Any                        # parsed JSON; still untrusted: validated by the caller
+    model: str
+    stop_reason: str | None
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
 class Provider(Protocol):
     """Provider-neutral contract. The agent runtime only sees these types, so replacing the
     provider means writing one adapter, not touching agents, tools or approvals."""
@@ -89,6 +99,11 @@ class Provider(Protocol):
 
     def agent_turn(self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec],
                    max_tokens: int) -> AgentTurn: ...
+
+    def structured(self, system: str, messages: list[dict[str, Any]], schema: dict[str, Any],
+                   max_tokens: int) -> StructuredResult:
+        """One answer constrained to a JSON schema (meeting analysis). No tools."""
+        ...
 
 
 NOT_CONFIGURED = "El proveedor de IA no está configurado en el servidor."
@@ -207,6 +222,39 @@ class ClaudeProvider:
                         for b in visible if b.get("type") == "tool_use"],
             model=final.model, stop_reason=stop,
             input_tokens=final.usage.input_tokens or 0, output_tokens=final.usage.output_tokens or 0)
+
+    # ------------------------------------------------------------ structured output (meetings)
+
+    def structured(self, system: str, messages: list[dict[str, Any]], schema: dict[str, Any],
+                   max_tokens: int) -> StructuredResult:
+        try:
+            with self.client.beta.messages.stream(
+                model=self.model,
+                max_tokens=max_tokens,
+                system=[{"type": "text", "text": system}],
+                messages=messages,
+                output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
+                cache_control={"type": "ephemeral"},
+                betas=[FALLBACK_BETA],
+                fallbacks="default",
+            ) as stream:
+                final = stream.get_final_message()
+        except anthropic.AnthropicError as exc:
+            raise _map_error(exc) from None
+        except TypeError as exc:
+            raise _not_configured(exc) from None
+        content = [b.model_dump(mode="json", exclude_none=True) for b in final.content]
+        last_fallback = max((i for i, b in enumerate(content) if b.get("type") == "fallback"), default=-1)
+        text = "".join(b.get("text", "") for b in content[last_fallback + 1:] if b.get("type") == "text")
+        data = None
+        if final.stop_reason not in ("refusal", "max_tokens"):
+            try:
+                data = json.loads(text)
+            except ValueError:
+                data = None
+        return StructuredResult(data=data, model=final.model, stop_reason=final.stop_reason,
+                                input_tokens=final.usage.input_tokens or 0,
+                                output_tokens=final.usage.output_tokens or 0)
 
 
 _override: Provider | None = None

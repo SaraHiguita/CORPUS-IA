@@ -110,7 +110,8 @@ def _msg_aad(c_id: str, org_id: str, purpose: str) -> str:
 def get_conversation(db: Session, ctx: ActorCtx, conversation_id: str) -> Conversation:
     conv = db.scalar(select(Conversation).where(Conversation.id == conversation_id,
                                                 Conversation.organization_id == ctx.org_id,
-                                                Conversation.user_id == ctx.user_id))
+                                                Conversation.user_id == ctx.user_id,
+                                                Conversation.meeting_id.is_(None)))
     if conv is None:
         raise not_found("Conversación")
     return conv
@@ -122,7 +123,8 @@ def title_of(c: Conversation) -> str:
 
 def list_conversations(db: Session, ctx: ActorCtx) -> list[Conversation]:
     return list(db.scalars(select(Conversation).where(Conversation.organization_id == ctx.org_id,
-                                                      Conversation.user_id == ctx.user_id)
+                                                      Conversation.user_id == ctx.user_id,
+                                                      Conversation.meeting_id.is_(None))
                            .order_by(Conversation.updated_at.desc()).limit(200)))
 
 

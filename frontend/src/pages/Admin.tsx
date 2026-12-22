@@ -8,6 +8,7 @@ import { api } from '../services/api'
 import type { AiSettings, AuditEntry, Department, Member, Page, Role, SecurityEventEntry, UsageRow } from '../types/api'
 import { actionLabel, eventLabel, formatDateTime, formatNumber, formatRelative, OUTCOME_LABEL, roleLabel, SEVERITY_LABEL } from '../utils/format'
 import { AgentsAdminTab } from './admin/AgentsAdmin'
+import { MeetingsAdminTab } from './admin/MeetingsAdmin'
 
 const PERMISSION_LABEL: Record<string, string> = {
   'org:manage': 'Administrar la organización',
@@ -27,6 +28,8 @@ const PERMISSION_LABEL: Record<string, string> = {
   'datasets:manage': 'Gestionar todos los conjuntos de datos',
   'agents:use': 'Encargar tareas a agentes y aprobar sus acciones',
   'agents:manage': 'Configurar agentes y ver su actividad',
+  'meetings:use': 'Registrar y analizar sus reuniones',
+  'meetings:manage': 'Política de reuniones, conservación y eliminación controlada'
 }
 
 function RoleChecks({ roles, value, onChange, assignable }: {
@@ -559,6 +562,7 @@ export default function Admin() {
     { key: 'security', label: 'Seguridad', show: can('security:read'), el: <SecurityTab /> },
     { key: 'ia', label: 'IA', show: can('ai:configure'), el: <AiTab /> },
     { key: 'agentes', label: 'Agentes', show: can('agents:manage'), el: <AgentsAdminTab /> },
+    { key: 'reuniones', label: 'Reuniones', show: can('meetings:manage'), el: <MeetingsAdminTab /> },
   ]
   const visible = tabs.filter((t) => t.show)
   const requested = params.get('tab')

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -15,6 +16,23 @@ CSRF_COOKIE = "corpus_csrf"
 CSRF_HEADER = b"x-csrf-token"
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 UPLOAD_PATHS = frozenset({"/api/documents", "/api/analytics/datasets"})
+_MEETING_UPLOAD = re.compile(r"^/api/meetings/[0-9a-f-]{36}/(files|transcript|capture/chunks)$")
+MULTIPART_OVERHEAD = 65_536
+
+
+def upload_limit(method: str, path: str) -> int:
+    """Body size allowed for this request: only upload endpoints get more than the default."""
+    s = get_settings()
+    if method == "POST":
+        if path in UPLOAD_PATHS:
+            return s.max_upload_bytes + MULTIPART_OVERHEAD
+        m = _MEETING_UPLOAD.match(path)
+        if m:
+            kind = m.group(1)
+            size = {"files": s.max_media_bytes, "transcript": s.max_transcript_bytes}.get(
+                kind, s.max_capture_chunk_bytes)
+            return size + MULTIPART_OVERHEAD
+    return s.max_body_bytes
 
 
 def _cookie(scope: Scope, name: str) -> str | None:
@@ -67,9 +85,7 @@ class SecurityMiddleware:
             return
 
         # Body size limit (declared length + streamed length). Only the upload endpoints get more room.
-        max_bytes = settings.max_body_bytes
-        if method == "POST" and path in UPLOAD_PATHS:
-            max_bytes = settings.max_upload_bytes + 65_536  # multipart overhead
+        max_bytes = upload_limit(method, path)
         declared = _header(scope, b"content-length")
         if declared is not None and declared.isdigit() and int(declared) > max_bytes:
             await _json_error(send, 413, "payload_too_large", "La solicitud es demasiado grande.", request_id)

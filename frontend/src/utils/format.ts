@@ -75,6 +75,34 @@ const ACTIONS: Record<string, string> = {
   'agents.approval': 'Decisión sobre una acción de agente',
   'agents.cancel': 'Ejecución de agente cancelada',
   'agents.configure': 'Configuración de agente',
+  'meetings.create': 'Reunión creada',
+  'meetings.update': 'Reunión modificada',
+  'meetings.delete': 'Reunión eliminada',
+  'meetings.access': 'Acceso a una reunión',
+  'meetings.share': 'Reunión compartida',
+  'meetings.unshare': 'Acceso a una reunión retirado',
+  'meetings.consent': 'Consentimiento declarado',
+  'meetings.consent_missing': 'Intento sin consentimiento',
+  'meetings.participant': 'Cambio en participantes',
+  'meetings.upload': 'Grabación subida',
+  'meetings.import_transcript': 'Transcripción importada',
+  'meetings.transcription_retry': 'Transcripción reintentada',
+  'meetings.capture': 'Captura en vivo',
+  'meetings.job': 'Procesamiento de reunión',
+  'meetings.file_play': 'Grabación reproducida',
+  'meetings.file_download': 'Archivo de reunión descargado',
+  'meetings.segment_edit': 'Transcripción corregida',
+  'meetings.speaker_rename': 'Hablante renombrado',
+  'meetings.item': 'Cambio en decisiones o compromisos',
+  'meetings.item_review': 'Propuesta de IA revisada',
+  'meetings.sections': 'Resumen de reunión editado',
+  'meetings.analysis_request': 'Análisis con IA solicitado',
+  'meetings.analysis': 'Análisis con IA terminado',
+  'meetings.report_generate': 'Informe de reunión generado',
+  'meetings.report_export': 'Informe de reunión exportado',
+  'meetings.report_delete': 'Informe de reunión eliminado',
+  'meetings.policy': 'Política de reuniones modificada',
+  'meetings.retention': 'Retención aplicada',
   'org.bootstrap': 'Creación de la organización',
 }
 
@@ -174,4 +202,120 @@ const ROLES: Record<string, string> = {
 
 export function roleLabel(key: string): string {
   return ROLES[key] ?? key
+}
+
+/* ---------------------------------------------------------------- meetings */
+
+export const MODALITY_LABEL = {
+  presencial: 'Presencial',
+  virtual: 'Virtual',
+  grabacion: 'Grabación',
+  transcripcion: 'Transcripción importada',
+} as const
+
+export const MEETING_STATUS_LABEL = {
+  programada: 'Programada',
+  en_curso: 'En curso',
+  procesando: 'Procesando',
+  lista: 'Lista',
+  error: 'Con error',
+} as const
+
+export function meetingTone(status: keyof typeof MEETING_STATUS_LABEL): 'neutral' | 'good' | 'warn' | 'bad' {
+  if (status === 'lista') return 'good'
+  if (status === 'en_curso' || status === 'procesando') return 'warn'
+  if (status === 'error') return 'bad'
+  return 'neutral'
+}
+
+export const ITEM_KIND_LABEL = {
+  tema: 'Tema',
+  decision: 'Decisión',
+  compromiso: 'Compromiso',
+  riesgo: 'Riesgo',
+  pregunta: 'Pregunta abierta',
+} as const
+
+export const ITEM_KIND_PLURAL = {
+  tema: 'Temas',
+  decision: 'Decisiones',
+  compromiso: 'Compromisos',
+  riesgo: 'Riesgos',
+  pregunta: 'Preguntas abiertas',
+} as const
+
+export const DECISION_STATE_LABEL = { acordada: 'Acordada', propuesta: 'Propuesta', pendiente: 'Pendiente' } as const
+
+export const ITEM_STATUS_LABEL = {
+  pendiente: 'Pendiente',
+  en_curso: 'En curso',
+  completado: 'Completado',
+  cancelado: 'Cancelado',
+} as const
+
+export const SCOPE_LABEL = {
+  grabacion: 'Grabar el audio',
+  transcripcion: 'Transcribir',
+  analisis_ia: 'Analizar con IA',
+} as const
+
+export const CONSENT_METHOD_LABEL = {
+  verbal: 'De palabra, al inicio',
+  escrito: 'Por escrito',
+  aviso_plataforma: 'Aviso de la plataforma',
+  otro: 'Otro',
+} as const
+
+export const SECTION_LABEL = {
+  objective: 'Objetivo',
+  summary: 'Resumen',
+  development: 'Desarrollo',
+  conclusions: 'Conclusiones',
+  next_steps: 'Próximos pasos',
+} as const
+
+export const MEETING_ROLE_LABEL = { owner: 'Responsable', editor: 'Puede editar', viewer: 'Solo lectura' } as const
+
+const MEETING_ERRORS: Record<string, string> = {
+  stt_not_installed: 'El motor de transcripción local no está instalado en el servidor.',
+  unreadable_media: 'No se pudo leer el archivo de audio o video.',
+  no_audio: 'El archivo no tiene una pista de audio.',
+  too_long: 'La grabación supera la duración máxima permitida.',
+  decode_timeout: 'El archivo tardó demasiado en procesarse.',
+  audio_not_kept: 'El audio ya no está disponible (la organización no conserva grabaciones).',
+  interrupted: 'El servidor se reinició durante el procesamiento.',
+  internal_error: 'Error interno durante el procesamiento.',
+  ai_refused: 'El proveedor de IA no quiso analizar esta transcripción.',
+  ai_invalid_output: 'La respuesta de la IA no tenía el formato esperado; no se guardó nada.',
+  ai_not_configured: 'El proveedor de IA aún no está configurado.',
+  ai_disabled: 'La organización no ha autorizado el proveedor de IA.',
+  user_inactive: 'Quien lo solicitó ya no tiene acceso.',
+}
+
+export function meetingErrorLabel(code: string | null): string {
+  return code ? MEETING_ERRORS[code] ?? `Error (${code})` : ''
+}
+
+/** 83_000 -> "01:23"; 3_723_000 -> "1:02:03" */
+export function formatClock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(s / 3600)
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0')
+  const ss = String(s % 60).padStart(2, '0')
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
+}
+
+export function formatDuration(seconds: number | null): string {
+  if (seconds === null) return '—'
+  if (seconds < 60) return `${seconds} s`
+  const m = Math.round(seconds / 60)
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
+}
+
+const dateOnly = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' })
+/** "2027-01-15" (a calendar date, no time zone) -> "15 ene 2027" */
+export function formatDate(value: string | null): string {
+  if (!value) return '—'
+  const [y, m, d] = value.slice(0, 10).split('-').map(Number)
+  return dateOnly.format(new Date(y, m - 1, d))
 }

@@ -264,3 +264,69 @@ Registro vivo de lo implementado, lo pendiente, las pruebas y sus resultados, lo
 - El agente de reuniones se habilitará en la fase 6.
 - Los pasos se ven al consultarse el estado, sin transmisión token a token.
 - No hay agentes que envíen comunicaciones externas ni creen tareas fuera de la plataforma.
+
+## Fase 6: Meeting Intelligence (estado: implementada y verificada; análisis con IA pendiente del proveedor; conectores en la fase 7)
+
+### Implementado
+
+| Área | Qué hay | Dónde |
+|---|---|---|
+| Modalidades | Reunión presencial con el micrófono del navegador, grabación subida (audio o video) y transcripción importada (VTT, SRT, TXT, DOCX de Teams, Zoom, Meet u otras). «Conectar reunión virtual» explica que los conectores aún no están disponibles y ofrece importar | `services/meetings.py`, `meetings/transcripts.py`, `pages/meetings/NewMeetingDialog.tsx` |
+| Transcripción local | faster-whisper (modelo «small», CPU, int8) cargado solo desde disco, sin telemetría. Se instala una vez con `python -m app.cli stt-download`. El audio no sale del servidor | `meetings/stt.py` |
+| Decodificación aislada | Subproceso `python -I` con argumentos fijos y el archivo por la entrada estándar; límites de duración (política) y de tiempo (900 s). Se escribió propio porque `faster_whisper.decode_audio` no funciona con PyAV 19 | `meetings/decoder.py` |
+| Captura presencial | AudioWorklet → PCM 16 kHz → WAV cada 15 s, enviados en orden con reintentos; el servidor exige WAV estricto, orden de fragmentos y duración máxima. Indicador visible «Grabando: el micrófono de este equipo está activo», nivel de audio, pausar, reanudar y detener. Al pausar o detener se envía primero el audio pendiente | `pages/meetings/recorder.ts`, `public/capture-worklet.js` |
+| Consentimiento | Tres alcances (grabar, transcribir, analizar con IA), método, nota, quién y cuándo, versión del aviso. Sin el alcance necesario: 409 auditado. Solo inserción mediante triggers de MySQL | migración `0005` |
+| Acceso y privacidad | Responsable + personas con acceso de lectura o edición; el resto (incluidos administradores y otras organizaciones) recibe 404. El administrador ve solo metadatos y puede eliminar sin ver el contenido. Título, transcripción, hablantes, elementos, archivos e informes cifrados con AES-256-GCM y AAD por reunión. Reproducción y descarga auditadas | `services/meetings.py` |
+| Hablantes | Sin identificación biométrica: «Hablante no identificado» salvo que la transcripción importada traiga el nombre. Renombrado manual y corrección de texto conservando el original | `services/meetings.py` |
+| Elementos | Temas, decisiones (acordada, propuesta, pendiente), compromisos (responsable, fecha, estado, vencido), riesgos y preguntas, con evidencia (fragmentos y minuto). El responsable interno con acceso de lectura solo puede cambiar el estado de su compromiso | `services/meetings.py` |
+| Análisis con IA | Salida JSON con esquema cerrado. Se descarta todo lo que no cite una frase literal de la reunión; un responsable solo se conserva si su nombre aparece en lo citado; una fecha solo si se dijo. Todo queda «propuesto» hasta que una persona lo confirme; nunca sobrescribe texto escrito por una persona. Transcripción redactada (DLP) y enviada como dato | `meetings/analysis.py`, `services/llm.py` |
+| Informes | 9 formatos (minuta, ejecutivo, detallado, acta, compromisos, decisiones, riesgos, dirección, departamento) como instantánea cifrada; exportación a PDF, DOCX y XLSX (con neutralización de fórmulas) y plantilla corporativa (encabezado, pie, color) | `meetings/reports.py` |
+| Seguimiento e historial | Compromisos abiertos, vencidos y míos; búsqueda de acuerdos anteriores; comparación con la reunión anterior de la serie; compromisos recurrentes; panel con próximas, recientes, en proceso, por vencer, propuestas por confirmar e informes | `services/meetings.py`, `pages/Meetings.tsx` |
+| Chat de la reunión | Conversación propia por reunión, con la transcripción relevante (minutos), los elementos, la reunión anterior y los documentos vinculados que la persona puede ver. No se mezcla con el asistente general | `meetings/chat.py` |
+| Agente «reuniones» | Habilitado, con `buscar_en_reuniones`, `listar_compromisos` y `buscar_documentos` (solo lectura). Solo usa reuniones con clasificación permitida y consentimiento de IA | `agents/tools.py`, `agents/catalog.py` |
+| Conservación | Cinco plazos separados, aplicados al arrancar, cada hora y por CLI (`apply-retention`), auditados como acción del sistema. Opción de no conservar grabaciones | `services/meetings.py`, `main.py`, `cli.py` |
+| Interfaz | **Reuniones**: Panel, Reuniones (con búsqueda), Seguimiento, Informes; detalle con Resumen, Transcripción (reproductor), Sala, Informes, Preguntar y Privacidad y acceso. **Administración › Reuniones**: motor de transcripción, conservación, plantilla y actividad con solo metadatos | `frontend/src/pages/Meetings.tsx`, `pages/meetings/`, `pages/admin/MeetingsAdmin.tsx` |
+
+### Pruebas ejecutadas y resultados (22-12-2026)
+
+| Prueba | Resultado |
+|---|---|
+| `pytest` completo | **124 correctas, 1 omitida** (la prueba con un proveedor de IA real); la prueba de transcripción real con el modelo local se ejecutó y pasó |
+| `tests/test_meetings.py` | 20 pruebas: privacidad y aislamiento, consentimiento y su inmutabilidad, importación VTT/SRT/TXT de Teams, correcciones, grabación con decodificador real, reintento, captura en vivo, no conservar audio, puertas de la IA, validación de evidencia (citas inventadas, segmentos ajenos, responsables y fechas sin respaldo), salidas inválidas o rechazadas, informes y exportaciones, seguimiento y comparación, chat, agente, eliminación, conservación, límites de subida y **transcripción real con el modelo local** sobre voz sintetizada por Windows |
+| E2E de la fase 6 (proxy de Vite + Chrome sin interfaz con micrófono simulado) | **61/61**. Transcripción real de 37 s de audio en 11–16 s en CPU; reconoce «presupuesto» y «proveedor». La sala sigue grabando al cambiar de pestaña. Interfaz en modo claro y oscuro |
+| E2E de las fases 1, 2–3, 4 y 5 (regresión) | **36/36**, **19/19**, **15/15** y **27/27** |
+| `bandit -r app`; `pip-audit` | Sin hallazgos; sin vulnerabilidades conocidas (1 excepción ya documentada de Pillow) |
+| `tsc -b && vite build`; `oxlint` | Compila; lint sin errores (solo avisos) |
+
+### Incidentes y correcciones
+
+- **Estado atascado en «Procesando».** Al terminar una transcripción, el recuento de trabajos pendientes incluía el propio trabajo porque su nuevo estado no se había enviado a la base de datos. Se detectó con las pruebas; ahora se hace `flush` antes de contar.
+- **Lectura obsoleta tras un trabajo (REPEATABLE READ).** La respuesta de la API podía mostrar el estado anterior; ahora se confirma la transacción antes de releer.
+- **Cambio de pestaña durante la captura.** La pestaña inicial se recalculaba y, al llegar el primer fragmento transcrito, la vista saltaba de «Sala» a «Resumen» y apagaba el micrófono. Ahora la pestaña inicial se fija una vez y la sala permanece montada. Se añadió una prueba E2E.
+- `faster_whisper.decode_audio` falla con PyAV 19; se sustituyó por el decodificador propio aislado.
+
+### Decisiones
+
+- **Transcripción local** (no en la nube): el audio de las reuniones no se envía a terceros. Velocidad medida en el equipo actual: unas 0,3–0,4 veces la duración del audio.
+- **Sin diarización ni biometría de voz.** Los nombres vienen de la transcripción importada o de una corrección manual.
+- **La IA solo propone**, con evidencia verificable; una persona confirma. Los informes separan hechos confirmados, propuestas e interpretaciones.
+- **Consentimiento por alcance**, declarado por el responsable y no modificable.
+- **Conectores con Teams, Meet y Zoom no implementados**: son de la fase 7 y no se declaran disponibles sin pruebas reales con mecanismos oficiales.
+- El servidor sigue enviando `Permissions-Policy: microphone=()` en las respuestas de la API; la página la sirve el frontend, que sí puede pedir el micrófono.
+
+### Riesgos pendientes
+
+| Riesgo | Mitigación prevista |
+|---|---|
+| El análisis con IA y el chat de la reunión no se han probado con un modelo real | Prueba real cuando se configure el proveedor al final del proyecto |
+| El consentimiento lo declara el responsable; no se recoge de cada participante | Queda registrado a su nombre y es inmutable. Valorar un aviso por participante en fases posteriores |
+| Precisión de la transcripción (ruido, acentos, varias voces a la vez) | Corrección manual con el original conservado; el análisis solo usa citas literales |
+| La cola de trabajos vive en memoria (un proceso); el audio no conservado se pierde si el servidor se reinicia a mitad | Al arrancar, los trabajos en curso se marcan como interrumpidos y se pueden reintentar si hay grabación. Pendiente: cola persistente para varios procesos |
+| La búsqueda y la comparación descifran en memoria; con miles de reuniones será lenta | Índice cifrado o búsqueda por servidor dedicado si crece el volumen |
+| La captura depende de que la pestaña siga abierta | Si se cierra, la sala lo indica y permite continuar, pausar o detener |
+
+### Limitaciones conocidas
+
+- Transcripción solo en CPU: una reunión de 1 hora tarda unos 20–25 minutos.
+- La captura presencial usa un micrófono por reunión.
+- Los temas solo se detectan automáticamente con el proveedor de IA; hasta entonces se registran a mano.

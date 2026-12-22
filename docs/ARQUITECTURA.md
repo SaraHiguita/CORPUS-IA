@@ -146,11 +146,12 @@ Pytest contra la base `corpus_ai_test` (MySQL real, no SQLite, para probar el mi
 | 8 Seguridad avanzada | Pruebas adversariales, restauración de respaldos verificada, procedimiento de incidentes |
 | 9 Producto completo | Centro de seguridad, administración e informes completos; documentación |
 
-**Estado (22-12-2026).** Las fases 1 a 5 están implementadas. Falta lo siguiente:
+**Estado (22-12-2026).** Las fases 1 a 6 están implementadas. Falta lo siguiente:
 - **Fase 2:** la prueba con un proveedor de IA real; el proveedor se elegirá al final del proyecto.
 - **Fase 3:** el OCR, porque no hay un motor instalado. Los PDF escaneados quedan en el estado `no_text`.
 - **Fase 4:** las preguntas en lenguaje natural y las recomendaciones con IA, que dependen del mismo proveedor.
-- **Fase 5:** que los agentes trabajen de verdad con un modelo; también depende del proveedor. Hasta entonces, cada tarea termina con «proveedor no configurado». El agente de reuniones se habilita en la fase 6.
+- **Fase 5:** que los agentes trabajen de verdad con un modelo; también depende del proveedor. Hasta entonces, cada tarea termina con «proveedor no configurado».
+- **Fase 6:** la transcripción local funciona y está probada con audio real. El análisis con IA (propuestas de temas, decisiones y compromisos) y el chat de la reunión dependen del proveedor; hasta entonces terminan con «proveedor no configurado» y no guardan nada. Los conectores con Teams, Meet y Zoom son de la fase 7.
 
 El detalle está en [REGISTRO.md](REGISTRO.md).
 
@@ -208,14 +209,40 @@ Usuario ─► POST /api/agents/{agente}/executions  (texto de la tarea)
 - **Proveedor intercambiable:** el runtime solo conoce `ToolSpec`, `ToolCall`, `ToolOutcome` y `AgentTurn` (`services/llm.py`). Cambiar de proveedor implica escribir un adaptador, sin tocar agentes, herramientas ni aprobaciones.
 - **Reinicio del servidor:** las ejecuciones que estaban a mitad de un turno se marcan como interrumpidas al arrancar. Las que esperan una aprobación sobreviven, porque su estado está guardado.
 
-## 12–14. Meeting Intelligence (diseño previo)
+## 11e. Meeting Intelligence (fase 6)
 
-- **Servicios desacoplados** (punto 22.12) detrás de interfaces: `MeetingConnector` (Teams, Meet, Zoom, presencial, importación), `SpeechToTextService` (proveedor local o externo intercambiable), `SpeakerDiarizationService`, `MeetingAnalysisAgent`, `MeetingReportService`, `MeetingPrivacyService`.
-- **Capacidades reales de integración** (a verificar en la fase 7 con cuentas de prueba): Microsoft Teams expone transcripciones y grabaciones mediante Microsoft Graph con permisos de aplicación aprobados por el administrador del tenant; Zoom ofrece grabaciones en la nube y transcripciones por API, y bots en reuniones mediante su SDK con aprobación del anfitrión; Google Meet expone artefactos (grabaciones, transcripciones) mediante la Meet REST API para cuentas Workspace con las funciones habilitadas. Ninguna integración se declarará funcional sin una prueba real.
-- **Consentimiento**: no se inicia captura sin un registro `MeetingConsents` (quién autorizó, base, fecha). La sala muestra siempre un indicador de captura y permite pausar o detener.
-- **Grabaciones y transcripciones**: cifradas en reposo (AES-256-GCM), acceso auditado (reproducción y descarga), retención configurable por separado para grabación, transcripción, informe, compromisos y datos derivados. Por defecto, la grabación original no se conserva más de 30 días.
-- **Sin biometría de voz**: los hablantes se etiquetan «Participante 1…» salvo que la plataforma entregue la identidad.
-- **Veracidad**: el informe distingue hechos, decisiones confirmadas, propuestas, interpretaciones y elementos pendientes de confirmación, y cada decisión o compromiso enlaza a su marca de tiempo.
+```
+Entrada (una de tres, todas con consentimiento declarado antes):
+  · Transcripción importada (VTT, SRT, TXT, DOCX)  ── se analiza el texto ──────────────────────────────┐
+  · Grabación subida (audio o video ≤ 250 MB)       ── decodificador aislado ─► PCM 16 kHz ─► Whisper local ─┤
+  · Captura presencial (micrófono del navegador)    ── WAV 16 kHz cada 15 s ─► Whisper local ──────────────┤
+                                                                                                          ▼
+                    Segmentos cifrados (AES-256-GCM) con marca de tiempo y «Hablante no identificado»
+                                                                                                          │
+     Personas: corrigen el texto (se guarda el original), renombran hablantes, registran elementos ◄──────┤
+     IA (si la organización, la política, la clasificación y el consentimiento lo permiten):              │
+        transcripción redactada (DLP) como documento ─► salida JSON con esquema cerrado                    │
+        ─► se descarta lo que no cita una frase literal de la reunión ─► propuestas sin confirmar ◄───────┘
+                                                                                                          │
+     Informes (9 formatos, solo lo confirmado como hecho) ─► PDF, DOCX, XLSX · Seguimiento · Chat de la reunión
+```
+
+| Servicio del punto 22.12 | Dónde está |
+|---|---|
+| MeetingManager, MeetingPrivacyService, MeetingActionItemsService, MeetingHistoryService | `services/meetings.py` (acceso, consentimiento, participantes, elementos, seguimiento, comparación, búsqueda, conservación) |
+| SpeechToTextService | `meetings/stt.py`: interfaz `Engine` y motor `WhisperEngine` (faster-whisper local); se cambia con `set_engine` sin tocar el resto |
+| AudioCaptureService | `frontend/src/pages/meetings/recorder.ts` y `public/capture-worklet.js` (navegador) + `capture_*` en el servicio |
+| MeetingTranscriptionService | `meetings/jobs.py` (cola: 1 hilo de transcripción y 2 de análisis) y `meetings/transcripts.py` (importación) |
+| MeetingAnalysisAgent | `meetings/analysis.py` y el agente «reuniones» de la fase 5 (herramientas de solo lectura) |
+| MeetingReportService | `meetings/reports.py` |
+| MeetingAuditService | la auditoría encadenada común (acciones `meetings.*`) |
+| MeetingConnector, SpeakerDiarizationService | **No implementados.** Los conectores son de la fase 7; la diarización por voz no se hace (sin biometría) |
+
+- **Acceso:** una reunión la ven su responsable y las personas con quienes la comparte (lectura o edición). Cualquier otra persona recibe 404, también los administradores, que solo ven metadatos y pueden eliminarla (por ejemplo, ante una solicitud de supresión) sin ver su contenido.
+- **Consentimiento:** tres alcances independientes (grabar, transcribir, analizar con IA). Sin el alcance necesario, la operación se rechaza con 409 y se audita. Las declaraciones son de solo inserción: triggers de MySQL impiden modificarlas o borrarlas.
+- **Decodificación aislada:** los archivos subidos se decodifican en un subproceso `python -I` con argumentos fijos, el archivo por la entrada estándar (nunca una ruta), límite de duración y de tiempo. Si el archivo está malformado, falla el subproceso, no el servidor.
+- **Conservación:** cinco plazos independientes (grabación 30 días, transcripción 365, informes 730, compromisos 730, datos derivados 365). Se aplican al arrancar, cada hora y con `python -m app.cli apply-retention`, y se auditan como acción del sistema. La organización puede decidir no conservar grabaciones: el audio se transcribe en memoria y se descarta.
+- **Veracidad:** la IA nunca escribe hechos. Sus propuestas quedan «sin confirmar» hasta que una persona las revisa; los informes las presentan aparte y marcadas. Nunca sobrescribe un texto escrito por una persona.
 
 ## Limitaciones conocidas
 

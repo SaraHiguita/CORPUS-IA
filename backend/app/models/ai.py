@@ -45,6 +45,9 @@ class Conversation(IdMixin, TimestampMixin, OrgScopedMixin, Base):
 
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False, index=True)
     title_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    # Phase 6: a conversation about one meeting (its contextual chat). None = general assistant.
+    meeting_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("meetings.id", ondelete="CASCADE"),
+                                                   nullable=True, index=True)
 
     messages: Mapped[list[ChatMessage]] = relationship(
         back_populates="conversation", cascade="all, delete-orphan", passive_deletes=True,

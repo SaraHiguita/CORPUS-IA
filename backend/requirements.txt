@@ -17,6 +17,11 @@ pypdf>=6.1
 defusedxml>=0.7.1
 openpyxl>=3.1.5
 fpdf2>=2.8
+# Meetings (phase 6): local speech-to-text, media decoding (isolated process) and DOCX reports
+faster-whisper>=1.2
+av>=19
+numpy>=2.3
+python-docx>=1.2
 
 # Tests and security tooling
 pytest>=8.4

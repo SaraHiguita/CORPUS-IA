@@ -33,7 +33,10 @@ TABLES = ["membership_roles", "role_permissions", "refresh_tokens", "mfa_recover
           "memberships", "roles", "permissions", "departments", "users", "organizations",
           "audit_logs", "security_events", "chat_messages", "conversations", "org_ai_settings", "ai_usage",
           "document_chunks", "documents", "analyses", "indicators", "dataset_rows", "datasets",
-          "agent_approvals", "agent_steps", "agent_executions", "agents"]
+          "agent_approvals", "agent_steps", "agent_executions", "agents",
+          "meeting_jobs", "meeting_documents", "meeting_reports", "meeting_items", "meeting_segments",
+          "meeting_files", "meeting_consents", "meeting_participants", "meeting_access", "meetings",
+          "meeting_policies"]
 
 _migrator = make_engine("migrator", get_settings().mysql_test_database)
 
