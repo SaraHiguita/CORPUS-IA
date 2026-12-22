@@ -127,8 +127,9 @@ export default function AppLayout() {
   const { can } = useAuth()
   const tabs = [
     { to: '/', label: 'Hoy', end: true },
+    ...(can('ai:use') ? [{ to: '/asistente', label: 'Asistente' }, { to: '/documentos', label: 'Documentos' }] : []),
     { to: '/cuenta', label: 'Mi cuenta' },
-    ...(can('users:read') || can('audit:read') || can('security:read')
+    ...(can('users:read') || can('audit:read') || can('security:read') || can('ai:configure')
       ? [{ to: '/admin', label: 'Administración' }]
       : []),
   ]

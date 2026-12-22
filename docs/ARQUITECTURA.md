@@ -146,6 +146,27 @@ Pytest contra la base `corpus_ai_test` (MySQL real, no SQLite, para probar el mi
 | 8 Seguridad avanzada | Pruebas adversariales, restauración de respaldos verificada, procedimiento de incidentes |
 | 9 Producto completo | Centro de seguridad, administración e informes completos; documentación |
 
+**Estado (22-12-2026).** Las fases 1, 2 y 3 están implementadas. Falta lo siguiente:
+- **Fase 2:** la prueba con Claude real, porque requiere una clave.
+- **Fase 3:** el OCR, porque no hay un motor instalado. Los PDF escaneados quedan en el estado `no_text`.
+
+El detalle está en [REGISTRO.md](REGISTRO.md).
+
+## 11b. Flujo de datos hacia el proveedor de IA (fases 2 y 3)
+
+```
+Usuario ─► POST /api/chat/messages
+   1. ¿La organización autorizó la IA? (org_ai_settings.enabled; solo la activa un propietario)  ─ no ─► 409
+   2. Límite por usuario y presupuesto mensual de tokens                                          ─ excedido ─► 429
+   3. Recuperación: FULLTEXT + filtro de acceso del usuario + clasificación ≤ tope (nunca «restringido»)
+   4. Enmascaramiento DLP del mensaje y de los fragmentos
+   5. Petición a Claude: el sistema marca los documentos como datos y no como instrucciones; bloques `document` con citas; sin herramientas
+   6. Streaming (SSE) hacia el navegador; el texto se muestra como Markdown sin HTML
+   7. Se guardan el mensaje y la respuesta cifrados (AES-256-GCM), se registra ai_usage (solo inserción) y se audita con metadatos
+```
+
+El historial que se reenvía a Claude son los bloques exactos que devolvió el modelo, incluidos los de pensamiento. Un turno rechazado no se reenvía.
+
 ## 12–14. Meeting Intelligence (diseño previo)
 
 - **Servicios desacoplados** (punto 22.12) detrás de interfaces: `MeetingConnector` (Teams, Meet, Zoom, presencial, importación), `SpeechToTextService` (proveedor local o externo intercambiable), `SpeakerDiarizationService`, `MeetingAnalysisAgent`, `MeetingReportService`, `MeetingPrivacyService`.

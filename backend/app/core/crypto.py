@@ -42,6 +42,34 @@ def decrypt_field(stored: str, aad: str) -> str:
         raise DecryptionError("cannot decrypt field") from exc
 
 
+FILE_MAGIC = b"CORPUS1\x00"
+
+
+def encrypt_bytes(data: bytes, aad: str) -> bytes:
+    """File format: MAGIC || kid-length(1) || kid || nonce(12) || ciphertext+tag."""
+    s = get_settings()
+    kid = s.active_key_id()
+    nonce = os.urandom(12)
+    ct = AESGCM(s.keyring()[kid]).encrypt(nonce, data, aad.encode("utf-8"))
+    kid_b = kid.encode("ascii")
+    return FILE_MAGIC + bytes([len(kid_b)]) + kid_b + nonce + ct
+
+
+def decrypt_bytes(blob: bytes, aad: str) -> bytes:
+    try:
+        if not blob.startswith(FILE_MAGIC):
+            raise DecryptionError("unknown format")
+        pos = len(FILE_MAGIC)
+        n = blob[pos]
+        kid = blob[pos + 1:pos + 1 + n].decode("ascii")
+        rest = blob[pos + 1 + n:]
+        return AESGCM(get_settings().keyring()[kid]).decrypt(rest[:12], rest[12:], aad.encode("utf-8"))
+    except DecryptionError:
+        raise
+    except Exception as exc:
+        raise DecryptionError("cannot decrypt file") from exc
+
+
 def needs_reencryption(stored: str) -> bool:
     parts = stored.split(":", 2)
     return len(parts) != 3 or parts[1] != get_settings().active_key_id()

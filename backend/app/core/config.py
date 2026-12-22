@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -51,6 +52,21 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
     max_body_bytes: int = 1_048_576
+
+    # AI provider (Anthropic). Without a key the SDK also accepts an `ant auth login` profile.
+    anthropic_api_key: SecretStr | None = None
+    ai_model: str = "claude-opus-5-5"
+    ai_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    ai_max_tokens: int = 64000
+    ai_user_requests: int = 30          # per user ...
+    ai_user_window_seconds: int = 300   # ... in this window
+    ai_max_history_messages: int = 40
+    ai_max_document_chunks: int = 6
+
+    # Documents
+    storage_dir: Path = Path(os.environ.get("LOCALAPPDATA", str(BACKEND_DIR))) / "CorpusAI" / "storage"
+    max_upload_bytes: int = 20 * 1_048_576
+    max_pdf_pages: int = 1000
 
     # Brute-force protection
     login_max_failures: int = 5

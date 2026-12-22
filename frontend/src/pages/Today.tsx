@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import { Badge, Card, EmptyState, ErrorState, LoadingRows, PulseMark } from '../components/ui'
 import { useAuth } from '../context/auth'
 import { useApi } from '../hooks/useApi'
-import type { Activity, Member, Page, SecurityEventEntry, SessionInfo } from '../types/api'
+import type { Activity, ChatStatus, Member, Page, SecurityEventEntry, SessionInfo } from '../types/api'
 import { actionLabel, describeDevice, eventLabel, formatRelative, OUTCOME_LABEL, roleLabel, SEVERITY_LABEL } from '../utils/format'
 
 function greeting(): string {
@@ -84,6 +84,31 @@ function AdminSummary() {
   )
 }
 
+function AssistantStatus() {
+  const { can } = useAuth()
+  const status = useApi<ChatStatus>(can('ai:use') ? '/api/chat/status' : null)
+  if (!can('ai:use')) return null
+  if (status.loading) return <div className="mt-5"><LoadingRows rows={1} /></div>
+  if (!status.data) return null
+  const s = status.data
+  return (
+    <div className="mt-5 rounded-2xl bg-soft p-4">
+      <p className="flex items-center gap-2 text-sm font-medium">
+        <PulseMark live={s.enabled} size={14} /> Asistente {s.enabled ? 'disponible' : 'sin habilitar'}
+      </p>
+      <p className="mt-1 text-[13px] text-tx-3">
+        {s.enabled
+          ? `Puede consultar ${s.searchable_documents} ${s.searchable_documents === 1 ? 'documento' : 'documentos'} a los que usted tiene acceso.`
+          : can('ai:configure') ? 'Como propietario, puede autorizarlo en Administración › IA.' : 'Un propietario de la organización debe autorizarlo.'}
+      </p>
+      <Link to={s.enabled ? '/asistente' : can('ai:configure') ? '/admin?tab=ia' : '/documentos'}
+        className="mt-3 inline-flex rounded-full bg-inverse px-3.5 py-1.5 text-[13px] font-medium text-inverse-tx">
+        {s.enabled ? 'Abrir el asistente' : can('ai:configure') ? 'Revisar y autorizar' : 'Ver documentos'}
+      </Link>
+    </div>
+  )
+}
+
 export default function Today() {
   const { me } = useAuth()
   const { items, sessions } = useBriefing()
@@ -157,10 +182,7 @@ export default function Today() {
               ))}
             </ul>
           )}
-          <div className="mt-5 rounded-2xl border border-dashed border-line p-4 text-[13px] text-tx-3">
-            El asistente conversacional, la búsqueda en documentos y el análisis de reuniones se habilitarán en las
-            próximas fases, una vez superen sus pruebas de seguridad.
-          </div>
+          <AssistantStatus />
         </Card>
       </div>
     </div>

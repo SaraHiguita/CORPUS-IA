@@ -49,6 +49,13 @@ const ACTIONS: Record<string, string> = {
   'users.password_reset': 'Restablecimiento de contraseña',
   'users.manage_denied': 'Intento de modificar a un usuario con más privilegios',
   'departments.create': 'Creación de departamento',
+  'ai.settings': 'Cambio en la configuración de IA',
+  'ai.message': 'Consulta al asistente',
+  'chat.conversation_deleted': 'Conversación eliminada',
+  'documents.upload': 'Documento subido',
+  'documents.update': 'Documento modificado',
+  'documents.delete': 'Documento eliminado',
+  'documents.download': 'Documento descargado',
   'org.bootstrap': 'Creación de la organización',
 }
 
@@ -64,6 +71,32 @@ const EVENTS: Record<string, string> = {
   ip_rate_limited: 'Demasiados intentos desde una conexión',
   admin_password_reset: 'Contraseña restablecida por un administrador',
   mfa_disabled: 'Verificación en dos pasos desactivada',
+  ai_provider_enabled: 'Uso del proveedor de IA autorizado',
+  ai_provider_disabled: 'Uso del proveedor de IA desactivado',
+}
+
+export const CLASSIFICATION_LABEL = {
+  publico: 'Público',
+  interno: 'Interno',
+  confidencial: 'Confidencial',
+  restringido: 'Restringido',
+} as const
+
+export const VISIBILITY_LABEL = {
+  organization: 'Toda la organización',
+  department: 'Solo un departamento',
+  private: 'Solo yo',
+} as const
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1_048_576) return `${(n / 1024).toFixed(0)} KB`
+  return `${(n / 1_048_576).toFixed(1)} MB`
+}
+
+const numberFmt = new Intl.NumberFormat('es-CO')
+export function formatNumber(n: number): string {
+  return numberFmt.format(n)
 }
 
 export function eventLabel(type: string): string {

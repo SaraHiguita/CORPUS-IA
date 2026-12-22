@@ -6,7 +6,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.api import routes_admin, routes_auth, routes_me
+from app.api import routes_admin, routes_auth, routes_chat, routes_documents, routes_me
 from app.core.config import get_settings
 from app.core.errors import AppError, install_error_handlers
 from app.core.middleware import SecurityMiddleware
@@ -41,7 +41,8 @@ def create_app() -> FastAPI:
             raise AppError(503, "not_ready", "La base de datos no está disponible.") from None
         return {"status": "ok"}
 
-    for r in (health, routes_auth.router, routes_me.router, routes_admin.router):
+    for r in (health, routes_auth.router, routes_me.router, routes_admin.router, routes_chat.router,
+              routes_chat.admin, routes_documents.router):
         app.include_router(r)
 
     # Same-origin in practice (Vite proxy / reverse proxy); CORS kept explicit and narrow.

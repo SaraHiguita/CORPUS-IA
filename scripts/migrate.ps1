@@ -15,5 +15,10 @@ try {
     Write-Step ("Applying migrations to {0}..." -f $(if ($Test) { 'corpus_ai_test' } else { 'corpus_ai' }))
     & $venvPy -m alembic @xargs upgrade head
     if ($LASTEXITCODE -ne 0) { throw 'Migration failed' }
+    if (-not $Test) {
+        # New permissions from each phase are added to the system roles of existing organizations.
+        & $venvPy -m app.cli sync-roles
+        if ($LASTEXITCODE -ne 0) { throw 'Role sync failed' }
+    }
     Write-Ok 'Database schema up to date.'
 } finally { Pop-Location }

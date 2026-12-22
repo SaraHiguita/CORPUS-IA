@@ -7,6 +7,10 @@ import os
 
 os.environ["USE_TEST_DATABASE"] = "true"
 os.environ["ENVIRONMENT"] = "test"
+import tempfile  # noqa: E402
+
+# Encrypted originals go to a throwaway folder, never to the real storage.
+os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="corpus-test-storage-")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -27,7 +31,8 @@ from app.services import organizations  # noqa: E402
 PASSWORD = "Clave-Segura-2026!"
 TABLES = ["membership_roles", "role_permissions", "refresh_tokens", "mfa_recovery_codes", "user_sessions",
           "memberships", "roles", "permissions", "departments", "users", "organizations",
-          "audit_logs", "security_events"]
+          "audit_logs", "security_events", "chat_messages", "conversations", "org_ai_settings", "ai_usage",
+          "document_chunks", "documents"]
 
 _migrator = make_engine("migrator", get_settings().mysql_test_database)
 
@@ -42,7 +47,10 @@ def clean_db():
             conn.execute(text(f"TRUNCATE TABLE {t}"))
         conn.execute(text("SET FOREIGN_KEY_CHECKS=1"))
     limiter.reset()
+    from app.services import llm
+    llm.set_provider(None)
     yield
+    llm.set_provider(None)
 
 
 @pytest.fixture

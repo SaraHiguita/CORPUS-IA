@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { Badge, Button, Card, cx, Dialog, EmptyState, ErrorState, Field, FormError, LoadingRows, SecretReveal, Select } from '../components/ui'
 import { useAuth } from '../context/auth'
 import { useToast } from '../context/toast'
 import { errorMessage, useApi } from '../hooks/useApi'
 import { api } from '../services/api'
-import type { AuditEntry, Department, Member, Page, Role, SecurityEventEntry } from '../types/api'
-import { actionLabel, eventLabel, formatDateTime, formatRelative, OUTCOME_LABEL, roleLabel, SEVERITY_LABEL } from '../utils/format'
+import type { AiSettings, AuditEntry, Department, Member, Page, Role, SecurityEventEntry, UsageRow } from '../types/api'
+import { actionLabel, eventLabel, formatDateTime, formatNumber, formatRelative, OUTCOME_LABEL, roleLabel, SEVERITY_LABEL } from '../utils/format'
 
 const PERMISSION_LABEL: Record<string, string> = {
   'org:manage': 'Administrar la organización',
@@ -16,6 +17,10 @@ const PERMISSION_LABEL: Record<string, string> = {
   'audit:read': 'Consultar auditoría',
   'security:read': 'Ver eventos de seguridad',
   'security:manage': 'Gestionar seguridad (cerrar sesiones)',
+  'ai:use': 'Usar el asistente',
+  'ai:configure': 'Autorizar y configurar la IA',
+  'documents:upload': 'Subir documentos',
+  'documents:manage': 'Gestionar todos los documentos',
 }
 
 function RoleChecks({ roles, value, onChange, assignable }: {
@@ -404,17 +409,151 @@ function SecurityTab() {
   )
 }
 
+function AiTab() {
+  const toast = useToast()
+  const settings = useApi<AiSettings>('/api/admin/ai')
+  const usage = useApi<UsageRow[]>('/api/admin/ai/usage')
+  const [confirming, setConfirming] = useState(false)
+  const [accepted, setAccepted] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [limit, setLimit] = useState<string | null>(null)
+
+  async function patch(body: Record<string, unknown>, ok: string) {
+    setBusy(true)
+    try {
+      settings.setData(await api<AiSettings>('/api/admin/ai', { method: 'PATCH', body }))
+      toast('success', ok)
+    } catch (e) {
+      toast('error', errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (settings.loading) return <Card title="Inteligencia artificial"><LoadingRows /></Card>
+  if (settings.error) return <Card title="Inteligencia artificial"><ErrorState message={settings.error} onRetry={settings.reload} /></Card>
+  const s = settings.data!
+  const limitValue = limit ?? (s.monthly_token_limit?.toString() ?? '')
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card title="Autorización del proveedor de IA" action={s.enabled ? <Badge tone="good">Habilitado</Badge> : <Badge tone="warn">Deshabilitado</Badge>}>
+        <div className="flex flex-col gap-4 text-sm">
+          <p className="text-tx-2">
+            Proveedor: <strong className="font-medium text-ink">{s.provider}</strong> · modelo <code className="font-mono text-[13px]">{s.model}</code>
+          </p>
+          {s.enabled ? (
+            <>
+              <p className="text-tx-2">Autorizado por {s.authorized_by_name ?? '—'} el {formatDateTime(s.authorized_at)}.</p>
+              <Button variant="danger" className="self-start" loading={busy}
+                onClick={() => patch({ enabled: false }, 'El asistente quedó deshabilitado.')}>Deshabilitar el asistente</Button>
+            </>
+          ) : (
+            <Button className="self-start" onClick={() => { setAccepted(false); setConfirming(true) }}>Revisar y autorizar</Button>
+          )}
+        </div>
+      </Card>
+
+      <Card title="Qué puede consultar">
+        <div className="flex flex-col gap-4">
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" className="mt-1 accent-[var(--coral)]" checked={s.allow_documents} disabled={busy}
+              onChange={(e) => patch({ allow_documents: e.target.checked }, 'Preferencia guardada.')} />
+            <span>
+              <span className="block font-medium">Responder con base en los documentos</span>
+              <span className="block text-[13px] text-tx-3">Solo se envían fragmentos de documentos que la persona que pregunta ya puede ver.</span>
+            </span>
+          </label>
+          <Select id="ai-max-class" label="Clasificación máxima que puede salir hacia el proveedor" value={s.max_classification} className="max-w-sm"
+            onChange={(v) => patch({ max_classification: v }, 'Límite de clasificación guardado.')}
+            options={[{ value: 'publico', label: 'Solo públicos' }, { value: 'interno', label: 'Públicos e internos' },
+              { value: 'confidencial', label: 'Hasta confidenciales' }]} />
+          <p className="-mt-2 text-[13px] text-tx-3">Los documentos «Restringidos» nunca se envían, sin importar esta opción.</p>
+        </div>
+      </Card>
+
+      <Card title="Consumo de este mes">
+        <form className="mb-5 flex flex-wrap items-end gap-3" onSubmit={(e) => {
+          e.preventDefault()
+          const n = limitValue.trim() ? Number(limitValue) : null
+          if (n !== null && (!Number.isInteger(n) || n < 1000)) { toast('error', 'El límite debe ser un número entero de al menos 1.000.'); return }
+          void patch({ monthly_token_limit: n }, n ? 'Límite mensual guardado.' : 'Límite mensual eliminado.')
+          setLimit(null)
+        }}>
+          <Field id="ai-limit" label="Límite mensual de tokens (vacío = sin límite)" inputMode="numeric" className="w-72"
+            value={limitValue} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ''))} />
+          <Button type="submit" variant="secondary" className="h-11" loading={busy}>Guardar límite</Button>
+        </form>
+        <p className="mb-3 text-sm text-tx-2">
+          Usados este mes: <strong className="num font-medium text-ink">{formatNumber(s.month_tokens)}</strong> tokens
+          {s.monthly_token_limit ? ` de ${formatNumber(s.monthly_token_limit)}` : ''}.
+        </p>
+        {usage.loading ? <LoadingRows /> : usage.error ? <ErrorState message={usage.error} onRetry={usage.reload} /> :
+          (usage.data ?? []).length === 0 ? <EmptyState title="Sin consumo este mes" /> : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[520px] text-sm">
+                <thead className="text-left text-[12px] text-tx-3">
+                  <tr><th className="py-2 font-medium">Persona</th><th className="text-right font-medium">Consultas</th><th className="text-right font-medium">Tokens de entrada</th><th className="text-right font-medium">Desde caché</th><th className="text-right font-medium">Tokens de salida</th></tr>
+                </thead>
+                <tbody className="num divide-y divide-line-2">
+                  {usage.data!.map((u) => (
+                    <tr key={u.user_id}>
+                      <td className="py-2.5">{u.full_name ?? '—'}</td>
+                      <td className="text-right">{formatNumber(u.requests)}</td>
+                      <td className="text-right">{formatNumber(u.input_tokens)}</td>
+                      <td className="text-right text-tx-3">{formatNumber(u.cache_read_tokens)}</td>
+                      <td className="text-right">{formatNumber(u.output_tokens)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </Card>
+
+      <Dialog open={confirming} onClose={() => setConfirming(false)} title="Autorizar el uso de IA">
+        <div className="flex flex-col gap-4 text-sm text-tx-2">
+          <p>Al habilitar el asistente, CORPUS AI enviará a {s.provider}:</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Las preguntas que escriban las personas de su organización y el historial de cada conversación.</li>
+            <li>Fragmentos de los documentos que la persona que pregunta ya puede ver, hasta la clasificación que usted defina.</li>
+          </ul>
+          <p>Protecciones que se mantienen: los documentos restringidos nunca se envían, se ocultan contraseñas, claves y
+            números de tarjeta, el asistente no tiene herramientas para actuar, y cada consulta queda auditada sin guardar su
+            contenido en el registro.</p>
+          <p>Según sus condiciones comerciales, Anthropic no usa los datos enviados por la API para entrenar sus modelos y
+            los conserva por un periodo limitado; revise el contrato de su organización con el proveedor.</p>
+          <label className="flex items-start gap-3 rounded-xl border border-line p-3">
+            <input type="checkbox" className="mt-1 accent-[var(--coral)]" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+            <span>Entiendo lo anterior y, como propietario, autorizo el envío de esta información al proveedor.</span>
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirming(false)}>Cancelar</Button>
+            <Button disabled={!accepted} loading={busy} onClick={async () => {
+              await patch({ enabled: true }, 'Asistente habilitado.')
+              setConfirming(false)
+            }}>Autorizar y habilitar</Button>
+          </div>
+        </div>
+      </Dialog>
+    </div>
+  )
+}
+
 export default function Admin() {
   const { me, can } = useAuth()
+  const [params] = useSearchParams()
   const tabs: Array<{ key: string; label: string; show: boolean; el: ReactNode }> = [
     { key: 'users', label: 'Usuarios', show: can('users:read'), el: <UsersTab /> },
     { key: 'roles', label: 'Roles', show: can('roles:read'), el: <RolesTab /> },
     { key: 'depts', label: 'Departamentos', show: can('users:read'), el: <DepartmentsTab /> },
     { key: 'audit', label: 'Auditoría', show: can('audit:read'), el: <AuditTab /> },
     { key: 'security', label: 'Seguridad', show: can('security:read'), el: <SecurityTab /> },
+    { key: 'ia', label: 'IA', show: can('ai:configure'), el: <AiTab /> },
   ]
   const visible = tabs.filter((t) => t.show)
-  const [active, setActive] = useState(visible[0]?.key)
+  const requested = params.get('tab')
+  const [active, setActive] = useState(visible.some((t) => t.key === requested) ? requested! : visible[0]?.key)
   const current = visible.find((t) => t.key === active) ?? visible[0]
 
   if (!current) return <EmptyState title="No tiene permisos de administración" />

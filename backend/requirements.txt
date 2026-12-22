@@ -11,6 +11,10 @@ argon2-cffi>=25.1
 PyJWT>=2.10
 cryptography>=46
 pyotp>=2.9
+anthropic>=2.24
+python-multipart>=0.0.20
+pypdf>=6.1
+defusedxml>=0.7.1
 
 # Tests and security tooling
 pytest>=8.4

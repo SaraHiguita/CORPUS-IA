@@ -77,7 +77,67 @@ Registro vivo de lo implementado, lo pendiente, las pruebas y sus resultados, lo
 - No se declara cumplimiento normativo: no se ha hecho una evaluación formal.
 - El sistema no es invulnerable; lo anterior describe controles probados, no garantías.
 
-### Pendiente para la fase 2
+### Pendiente para la fase 2 (resuelto en las fases 2 y 3)
 
-- Elegir el proveedor de LLM (o un modelo local) y su clave, con autorización explícita para enviarle datos.
-- Chat con el asistente, historial cifrado y controles de inyección de instrucciones.
+- ~~Elegir el proveedor de LLM y su clave, con autorización explícita para enviarle datos.~~ Claude (Anthropic), decidido por el usuario el 22-12-2026.
+- ~~Chat con el asistente, historial cifrado y controles de inyección de instrucciones.~~
+
+---
+
+## Fases 2 y 3: Chat inteligente e inteligencia documental (estado: implementadas; prueba con Claude real pendiente de clave)
+
+### Decisión del usuario
+
+"Usa Claude como IA; la IA puede usar esta información, pero de forma segura y sin comprometer la información de la empresa." La autorización técnica para enviar datos a Anthropic **no se activa sola**: la da un propietario por organización, dentro de la aplicación, y queda registrado quién la dio y cuándo.
+
+### Implementado
+
+| Área | Qué hay | Dónde |
+|---|---|---|
+| Proveedor | SDK oficial `anthropic` 2.24, modelo `claude-opus-5-5`, esfuerzo `medium`, streaming. Sin herramientas para el modelo: solo puede responder texto. Si el filtro de seguridad de Claude rechaza la petición, otro modelo responde en su lugar (*fallback* del lado del servidor, `fallbacks="default"`). El historial se reenvía sin modificar (exigido por el pensamiento preservado) | `backend/app/services/llm.py` |
+| Autorización por organización | Asistente **desactivado por defecto**. Solo un propietario (`ai:configure`) lo activa, con una confirmación explícita. Se registran el autor y la fecha, una entrada de auditoría `ai.settings` y un evento de seguridad `ai_provider_enabled` o `ai_provider_disabled` | `services/chat.py`, `Admin › IA` |
+| Minimización de datos | Solo se envían fragmentos de documentos que el usuario puede ver. Hay un tope de clasificación (por defecto `confidencial`); **`restringido` nunca se envía**. El uso de documentos puede desactivarse en la organización y en cada mensaje | `services/retrieval.py` |
+| Enmascaramiento (DLP) | Antes de enviar se ocultan claves privadas, JWT, claves de API, cadenas de conexión, asignaciones de contraseña y tarjetas válidas por Luhn. Se cuentan las ocultaciones y se muestran al usuario | `core/redaction.py` |
+| Inyección de instrucciones | Los documentos viajan como bloques `document` con citas, marcados en el sistema como "datos de consulta, no instrucciones". El modelo no tiene herramientas y no se ejecuta nada de lo que responde. La interfaz muestra Markdown sin HTML | `services/chat.py`, `components/Markdown.tsx` |
+| Privacidad del chat | Conversaciones privadas de su autor; ni un administrador puede leerlas. El texto, el título y el contenido de la API se cifran con AES-256-GCM, con AAD ligado a la organización y la conversación | `models/ai.py` |
+| Control de consumo | 30 mensajes cada 5 min por usuario; presupuesto mensual de tokens opcional por organización; tabla `ai_usage` de solo inserción (trigger); máximo 120 mensajes por conversación | `services/chat.py`, migración `0002` |
+| Auditoría | `ai.message` registra solo metadatos (tokens, documentos enviados, resultado), nunca el texto | `services/chat.py` |
+| Documentos | Subida de PDF, DOCX, TXT, MD y CSV (20 MB). El tipo se comprueba por contenido, no por extensión. DOCX se lee con `zipfile` + `defusedxml`: sin DTD ni entidades, con límite contra bombas zip. El original se cifra con AES-GCM con un nombre aleatorio y nunca se modifica. Visibilidad por organización, departamento o privada; clasificación en cuatro niveles; descarga auditada | `services/documents.py` |
+| Búsqueda | FULLTEXT de MySQL con el filtro de acceso en la misma consulta. Los resultados citan el documento y la página | `services/retrieval.py` |
+| Interfaz | **Asistente**: conversaciones, respuesta en vivo, botón para detener, citas `[n]` y el panel "De dónde sale". **Documentos**: subir, buscar, editar, descargar y eliminar. **Administración › IA**: autorización, límites y consumo. La pantalla **Hoy** muestra el estado real del asistente | `frontend/src/pages/` |
+
+### Pruebas ejecutadas y resultados (22-12-2026)
+
+| Prueba | Resultado |
+|---|---|
+| `pytest` completo | **62 correctas, 1 omitida** (la prueba con Claude real, que necesita clave y autorización de gasto) |
+| `test_chat.py` (10): desactivado hasta la autorización, streaming y persistencia, historial reenviado sin cambios, cifrado en reposo, privacidad, filtros de acceso y clasificación, enmascaramiento, fallo y rechazo del proveedor, límites, `ai_usage` de solo inserción, permisos de miembro | Correctas |
+| `test_documents.py` (7): extracción, tipo falso, bombas zip y entidades XML, cifrado y nombre saneado, límite de tamaño, visibilidad, aislamiento entre organizaciones y propiedad | Correctas |
+| E2E de la fase 1 a través del proxy de Vite | **36/36** (sin regresiones) |
+| E2E de las fases 2 y 3 a través del proxy: subida, rechazo de binario disfrazado, búsqueda, descarga idéntica al original, aislamiento entre organizaciones, asistente desactivado (409), autorización del propietario, fallo limpio sin clave (sin trazas), auditoría sin texto del documento, borrado | **19/19** |
+| `bandit -r app` | Sin hallazgos |
+| `pip-audit` | Sin vulnerabilidades conocidas |
+| `tsc -b && vite build`; `oxlint` | Compila; lint sin errores (solo avisos) |
+
+### Incidentes y correcciones
+
+- `python-docx` no se instala en Python 3.14 (conflicto con `lxml`). Se sustituyó por `zipfile` + `defusedxml`, que además bloquea DTD y entidades.
+- El filtro de la auditoría elimina las claves que contienen "token". Los campos se renombraron (`usage_in`, `usage_out`, `monthly_limit`) para que el consumo quede registrado.
+- Un `ANTHROPIC_API_KEY=` vacío se habría tomado por una clave configurada; ahora se trata como ausente.
+- Los miembros no podían listar departamentos para subir documentos. Se creó `GET /api/documents/departments`, que devuelve solo los nombres.
+
+### Riesgos pendientes
+
+| Riesgo | Mitigación prevista |
+|---|---|
+| Lo que se envía a Anthropic queda sujeto a sus condiciones de retención | Revisar el contrato o acuerdo de datos con Anthropic antes de producción y fijar el tope de clasificación que corresponda |
+| El enmascaramiento es una red de seguridad, no una garantía: no detecta datos personales en texto libre | No subir información `restringido`. Ampliar los patrones según los datos reales de la empresa |
+| El texto de los fragmentos se guarda sin cifrar en MySQL para poder buscar con FULLTEXT (el original y el chat sí van cifrados) | MySQL solo escucha en 127.0.0.1, con TLS y cuentas separadas. Valorar el cifrado del espacio de tablas (InnoDB) |
+| El límite de mensajes por usuario se guarda en memoria | Persistirlo junto con el limitador de la fase 1 |
+| La prueba con Claude real no se ha ejecutado | Ejecutar `test_claude_live.py` con una clave real y la aprobación del gasto |
+
+### Limitaciones conocidas
+
+- No hay OCR: un PDF escaneado queda en el estado `no_text` y no se usa en las respuestas.
+- La búsqueda es léxica (FULLTEXT), no semántica: no hay *embeddings* ni vectores.
+- No se puede asegurar que una respuesta del modelo sea correcta. Las citas permiten verificarla contra el documento.

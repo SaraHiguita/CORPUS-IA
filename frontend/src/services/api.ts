@@ -54,11 +54,13 @@ async function refreshSession(): Promise<boolean> {
   return refreshing
 }
 
-type Options = { method?: string; body?: unknown; retry?: boolean }
+type Options = { method?: string; body?: unknown; retry?: boolean; signal?: AbortSignal; accept?: string }
 
-export async function api<T>(path: string, { method = 'GET', body, retry = true }: Options = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+/** Low-level request with CSRF, JSON or FormData bodies, and one transparent session refresh. */
+export async function request(path: string, { method = 'GET', body, retry = true, signal, accept }: Options = {}): Promise<Response> {
+  const headers: Record<string, string> = { Accept: accept ?? 'application/json' }
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (UNSAFE.has(method)) {
     await ensureCsrf()
     headers['X-CSRF-Token'] = readCookie('corpus_csrf') ?? ''
@@ -70,15 +72,17 @@ export async function api<T>(path: string, { method = 'GET', body, retry = true 
       method,
       headers,
       credentials: 'same-origin',
-      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
-  } catch {
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError(0, 'network_error', 'No hay conexión con el servidor.')
   }
 
   const isAuthCall = path.startsWith('/api/auth/')
   if (res.status === 401 && retry && !isAuthCall) {
-    if (await refreshSession()) return api<T>(path, { method, body, retry: false })
+    if (await refreshSession()) return request(path, { method, body, retry: false, signal, accept })
     window.dispatchEvent(new CustomEvent('corpus:session-expired'))
   }
 
@@ -96,6 +100,50 @@ export async function api<T>(path: string, { method = 'GET', body, retry = true 
       payload.error?.details,
     )
   }
+  return res
+}
+
+export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  const res = await request(path, options)
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
+}
+
+/** Downloads through fetch (so an expired session is refreshed) and saves with the given name. */
+export async function download(path: string, filename: string): Promise<void> {
+  const res = await request(path, { accept: '*/*' })
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Reads a text/event-stream response and calls onEvent for every complete event. */
+export async function readEvents(res: Response, onEvent: (event: string, data: unknown) => void): Promise<void> {
+  if (!res.body) return
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let sep: number
+    while ((sep = buffer.indexOf('\n\n')) >= 0) {
+      const raw = buffer.slice(0, sep)
+      buffer = buffer.slice(sep + 2)
+      let event = 'message'
+      const data: string[] = []
+      for (const line of raw.split('\n')) {
+        if (line.startsWith('event: ')) event = line.slice(7)
+        else if (line.startsWith('data: ')) data.push(line.slice(6))
+      }
+      if (data.length) onEvent(event, JSON.parse(data.join('\n')))
+    }
+  }
 }
