@@ -43,14 +43,15 @@ prompt maestro. **Una copia no se considera válida hasta comprobar que puede re
 .\scripts\backup.ps1              # primer respaldo + verificación
 ```
 
-Opcional (no se activa solo): tarea programada diaria con el usuario actual, sin privilegios elevados.
+Tarea programada diaria con el usuario actual, sin privilegios elevados (no se activa sola; en este equipo se registró el 22-12-2026, aprobada por el usuario, y su primera ejecución produjo una copia verificada).
 
 ```powershell
-.\scripts\register-backup-task.ps1 -At 02:30     # registrar
+.\scripts\register-backup-task.ps1 -At 02:30     # registrar (se ejecuta con la sesión de Windows iniciada)
+.\scripts\register-backup-task.ps1 -WhenLoggedOff # también sin sesión iniciada (consola de administrador)
 .\scripts\register-backup-task.ps1 -Remove       # quitar
 ```
 
-MySQL debe estar en ejecución a esa hora (`scripts\start-mysql.ps1`).
+Con el modo por defecto, si el equipo estaba apagado o sin sesión a esa hora, la copia se hace en cuanto sea posible. MySQL debe estar en ejecución (`scripts\start-mysql.ps1`); si no lo está, la tarea falla y no queda ninguna copia de ese día. Revise el estado en el centro de seguridad.
 
 ## 4. Operación
 

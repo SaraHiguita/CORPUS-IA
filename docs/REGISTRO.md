@@ -431,7 +431,7 @@ Registro vivo de lo implementado, lo pendiente, las pruebas y sus resultados, lo
 - **Clave de respaldo separada** de las claves de datos: perder una no compromete la otra. Ambas deben guardarse fuera del equipo (ver `docs/RESPALDOS.md`).
 - Restaurar es una operación de línea de comandos con la aplicación detenida, no un botón web.
 - Las alertas generan eventos; abrir un incidente es una decisión humana.
-- La tarea programada diaria (`scripts/register-backup-task.ps1`) existe pero **no se ha registrado**: requiere aprobación.
+- La tarea programada diaria (`scripts/register-backup-task.ps1`) se registró con aprobación del usuario (02:30, usuario actual, sin elevación). El primer intento con el modo «sin sesión iniciada» (S4U) falló por falta de privilegios y el script informaba éxito igualmente: se corrigió (error detenido; modo por defecto con sesión iniciada; `-WhenLoggedOff` opcional). La ejecución manual de la tarea produjo una copia verificada.
 
 ### Riesgos pendientes
 
