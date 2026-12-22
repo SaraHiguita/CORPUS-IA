@@ -14,7 +14,7 @@ from app.core.security import constant_time_equals
 CSRF_COOKIE = "corpus_csrf"
 CSRF_HEADER = b"x-csrf-token"
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-UPLOAD_PATH = "/api/documents"
+UPLOAD_PATHS = frozenset({"/api/documents", "/api/analytics/datasets"})
 
 
 def _cookie(scope: Scope, name: str) -> str | None:
@@ -66,9 +66,9 @@ class SecurityMiddleware:
             await _json_error(send, 429, "rate_limited", "Demasiadas solicitudes. Espere un momento.", request_id)
             return
 
-        # Body size limit (declared length + streamed length). Only the upload endpoint gets more room.
+        # Body size limit (declared length + streamed length). Only the upload endpoints get more room.
         max_bytes = settings.max_body_bytes
-        if method == "POST" and path == UPLOAD_PATH:
+        if method == "POST" and path in UPLOAD_PATHS:
             max_bytes = settings.max_upload_bytes + 65_536  # multipart overhead
         declared = _header(scope, b"content-length")
         if declared is not None and declared.isdigit() and int(declared) > max_bytes:

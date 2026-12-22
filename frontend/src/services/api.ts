@@ -110,8 +110,8 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
 }
 
 /** Downloads through fetch (so an expired session is refreshed) and saves with the given name. */
-export async function download(path: string, filename: string): Promise<void> {
-  const res = await request(path, { accept: '*/*' })
+export async function download(path: string, filename: string, post?: { body: unknown }): Promise<void> {
+  const res = await request(path, post ? { method: 'POST', body: post.body, accept: '*/*' } : { accept: '*/*' })
   const url = URL.createObjectURL(await res.blob())
   const a = document.createElement('a')
   a.href = url

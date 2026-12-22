@@ -25,7 +25,11 @@ try {
     $results['bandit'] = $LASTEXITCODE
 
     Write-Step 'pip-audit (known vulnerabilities in Python dependencies)'
-    & $venvPy -m pip_audit -r requirements.txt
+    # Accepted, documented exception (docs/REGISTRO.md, phase 4): GHSA-rr9w-vmjp-9cg9 is a crash in Pillow's
+    # ImageMath integer division. Pillow is only a hard dependency of fpdf2; the app never opens user images,
+    # embeds images in PDFs, or uses ImageMath (enforced by tests/test_analytics.py). No fixed release exists yet:
+    # remove this ignore as soon as one does.
+    & $venvPy -m pip_audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
     $results['pip-audit'] = $LASTEXITCODE
 } finally { Pop-Location }
 

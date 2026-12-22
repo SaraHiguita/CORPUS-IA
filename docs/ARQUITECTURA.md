@@ -146,9 +146,10 @@ Pytest contra la base `corpus_ai_test` (MySQL real, no SQLite, para probar el mi
 | 8 Seguridad avanzada | Pruebas adversariales, restauración de respaldos verificada, procedimiento de incidentes |
 | 9 Producto completo | Centro de seguridad, administración e informes completos; documentación |
 
-**Estado (22-12-2026).** Las fases 1, 2 y 3 están implementadas. Falta lo siguiente:
-- **Fase 2:** la prueba con Claude real, porque requiere una clave.
+**Estado (22-12-2026).** Las fases 1 a 4 están implementadas. Falta lo siguiente:
+- **Fase 2:** la prueba con un proveedor de IA real; el proveedor se elegirá al final del proyecto.
 - **Fase 3:** el OCR, porque no hay un motor instalado. Los PDF escaneados quedan en el estado `no_text`.
+- **Fase 4:** las preguntas en lenguaje natural y las recomendaciones con IA, que dependen del mismo proveedor.
 
 El detalle está en [REGISTRO.md](REGISTRO.md).
 
@@ -166,6 +167,21 @@ Usuario ─► POST /api/chat/messages
 ```
 
 El historial que se reenvía a Claude son los bloques exactos que devolvió el modelo, incluidos los de pensamiento. Un turno rechazado no se reenvía.
+
+## 11c. Flujo de una consulta analítica (fase 4)
+
+```
+Usuario ─► POST /api/analytics/datasets/{id}/query  (cuerpo: QuerySpec, nunca SQL)
+   1. Sesión, CSRF y permiso analytics:use
+   2. Conjunto visible para el usuario (organización + visibilidad)                   ─ no ─► 404
+   3. Pydantic estricto (campos extra prohibidos) + validación contra los tipos de columna ─ inválida ─► 422
+   4. Límite de 60 consultas por minuto y usuario                                       ─ excedido ─► 429
+   5. Compilación con SQLAlchemy: claves c0…cN, json_extract y parámetros enlazados
+   6. Ejecución con corpus_reader (solo SELECT), sesión READ ONLY, max_execution_time 10 s ─ excedido ─► 422
+   7. Auditoría analytics.query con la huella de la consulta y los recuentos, nunca valores
+```
+
+Los indicadores y los informes (Excel y PDF) reutilizan el mismo camino. Cuando se conecte la IA, solo podrá producir un `QuerySpec`, que pasará por los pasos 2 a 7.
 
 ## 12–14. Meeting Intelligence (diseño previo)
 

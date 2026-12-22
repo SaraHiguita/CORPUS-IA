@@ -16,10 +16,13 @@ PERMISSIONS: dict[str, str] = {
     "ai:configure": "Autorizar y configurar el uso del proveedor de IA",
     "documents:upload": "Subir documentos y gestionar los propios",
     "documents:manage": "Ver y gestionar todos los documentos de la organización",
+    "analytics:use": "Consultar datos, indicadores e informes a los que tiene acceso",
+    "datasets:upload": "Subir conjuntos de datos y gestionar los propios",
+    "datasets:manage": "Ver y gestionar todos los conjuntos de datos de la organización",
 }
 
-# Every system role can use the assistant and upload its own documents.
-_BASE = ["ai:use", "documents:upload"]
+# Every system role can use the assistant, analytics, and upload its own documents and datasets.
+_BASE = ["ai:use", "documents:upload", "analytics:use", "datasets:upload"]
 
 SYSTEM_ROLES: dict[str, dict] = {
     "owner": {
@@ -31,7 +34,7 @@ SYSTEM_ROLES: dict[str, dict] = {
         "name": "Administrador",
         "description": "Gestiona usuarios, departamentos, documentos y consulta auditoría.",
         "permissions": ["users:read", "users:manage", "roles:read", "departments:manage",
-                        "audit:read", "security:read", "documents:manage", *_BASE],
+                        "audit:read", "security:read", "documents:manage", "datasets:manage", *_BASE],
     },
     "security_officer": {
         "name": "Oficial de seguridad",

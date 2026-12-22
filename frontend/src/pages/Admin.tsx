@@ -21,6 +21,9 @@ const PERMISSION_LABEL: Record<string, string> = {
   'ai:configure': 'Autorizar y configurar la IA',
   'documents:upload': 'Subir documentos',
   'documents:manage': 'Gestionar todos los documentos',
+  'analytics:use': 'Consultar datos, indicadores e informes',
+  'datasets:upload': 'Subir conjuntos de datos',
+  'datasets:manage': 'Gestionar todos los conjuntos de datos',
 }
 
 function RoleChecks({ roles, value, onChange, assignable }: {

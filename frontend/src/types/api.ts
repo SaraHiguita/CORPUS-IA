@@ -192,3 +192,99 @@ export interface SearchHit {
   excerpt: string
   classification: Classification
 }
+/* ---------- phase 4: business intelligence ---------- */
+
+export type ColumnType = 'text' | 'number' | 'date'
+export type Agg = 'sum' | 'avg' | 'count' | 'min' | 'max' | 'count_distinct'
+export type Granularity = 'day' | 'week' | 'month' | 'quarter' | 'year'
+export type FilterOp = 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'in' | 'between' | 'empty' | 'not_empty'
+export type Chart = 'table' | 'bar' | 'line'
+
+export interface DatasetColumn {
+  key: string
+  name: string
+  type: ColumnType
+  empty: number
+}
+
+export interface Dataset {
+  id: string
+  title: string
+  description: string | null
+  original_filename: string
+  file_type: 'csv' | 'xlsx'
+  sheet_name: string | null
+  size_bytes: number
+  row_count: number
+  columns: DatasetColumn[]
+  classification: Classification
+  visibility: Visibility
+  department_id: string | null
+  department: string | null
+  uploaded_by: string
+  uploaded_by_name: string | null
+  created_at: string
+  can_edit: boolean
+}
+
+export interface Measure { agg: Agg; column: string | null }
+export interface GroupBy { column: string; granularity: Granularity | null }
+export interface QueryFilter { column: string; op: FilterOp; value: string | number | Array<string | number> | null }
+export interface QuerySort { by: 'group' | 'measure'; index: number; dir: 'asc' | 'desc' }
+
+export interface QuerySpec {
+  measures: Measure[]
+  group_by: GroupBy[]
+  filters: QueryFilter[]
+  sort: QuerySort | null
+  limit: number
+}
+
+export interface ResultColumn { key: string; label: string; kind: 'group' | 'measure'; type: ColumnType }
+export type Cell = string | number | null
+export interface QueryResult { columns: ResultColumn[]; rows: Cell[][]; truncated: boolean }
+
+export interface Analysis {
+  id: string
+  dataset_id: string
+  dataset_title: string
+  name: string
+  spec: QuerySpec
+  chart: Chart
+  shared: boolean
+  created_by: string
+  created_by_name: string | null
+  created_at: string
+  updated_at: string
+  can_edit: boolean
+}
+
+export interface SeriesPoint { period: string; value: number | null; anomaly: boolean; zscore: number | null }
+
+export interface Indicator {
+  id: string
+  dataset_id: string
+  dataset_title: string
+  name: string
+  agg: Agg
+  value_column: string | null
+  value_column_name: string | null
+  date_column: string
+  date_column_name: string
+  granularity: Granularity
+  target: number | null
+  direction: 'up' | 'down'
+  unit: string | null
+  shared: boolean
+  can_edit: boolean
+  created_by_name: string | null
+  series: SeriesPoint[]
+  latest: SeriesPoint | null
+  previous: SeriesPoint | null
+  change_pct: number | null
+  partial_period: boolean
+  trend: 'up' | 'down' | 'flat' | null
+  trend_pct: number | null
+  target_status: 'met' | 'not_met' | null
+  anomalies: number
+}

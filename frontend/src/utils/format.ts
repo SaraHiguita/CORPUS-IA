@@ -56,6 +56,18 @@ const ACTIONS: Record<string, string> = {
   'documents.update': 'Documento modificado',
   'documents.delete': 'Documento eliminado',
   'documents.download': 'Documento descargado',
+  'datasets.upload': 'Datos subidos',
+  'datasets.update': 'Datos modificados',
+  'datasets.delete': 'Datos eliminados',
+  'datasets.download': 'Datos descargados',
+  'analytics.query': 'Consulta analítica',
+  'analyses.create': 'Análisis guardado',
+  'analyses.update': 'Análisis modificado',
+  'analyses.delete': 'Análisis eliminado',
+  'indicators.create': 'Indicador creado',
+  'indicators.update': 'Indicador modificado',
+  'indicators.delete': 'Indicador eliminado',
+  'reports.export': 'Informe exportado',
   'org.bootstrap': 'Creación de la organización',
 }
 
@@ -98,6 +110,26 @@ const numberFmt = new Intl.NumberFormat('es-CO')
 export function formatNumber(n: number): string {
   return numberFmt.format(n)
 }
+
+const compactFmt = new Intl.NumberFormat('es-CO', { notation: 'compact', maximumFractionDigits: 2 })
+/** 1.050.000 -> "1,05 M" — for axis ticks and stat tiles, never for tables. */
+export function formatCompact(n: number): string {
+  return Math.abs(n) < 10_000 ? formatNumber(Math.round(n * 100) / 100) : compactFmt.format(n)
+}
+
+export const AGG_LABEL = {
+  sum: 'Suma', avg: 'Promedio', count: 'Conteo', min: 'Mínimo', max: 'Máximo', count_distinct: 'Valores distintos',
+} as const
+
+export const GRANULARITY_LABEL = { day: 'Día', week: 'Semana', month: 'Mes', quarter: 'Trimestre', year: 'Año' } as const
+
+export const OP_LABEL = {
+  eq: 'es igual a', ne: 'es distinto de', gt: 'es mayor que', gte: 'es mayor o igual a', lt: 'es menor que',
+  lte: 'es menor o igual a', contains: 'contiene', in: 'es uno de', between: 'está entre', empty: 'está vacío',
+  not_empty: 'no está vacío',
+} as const
+
+export const COLUMN_TYPE_LABEL = { text: 'Texto', number: 'Número', date: 'Fecha' } as const
 
 export function eventLabel(type: string): string {
   return EVENTS[type] ?? type

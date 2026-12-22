@@ -24,6 +24,10 @@
   --inverse-tx-2: #c9c4d0;
   --inverse-line: #2e2b35;
   --shadow: 0 18px 40px -18px rgba(40, 30, 20, 0.35);
+  /* Charts (data-viz reference palette, validated on #ffffff): one series per chart. */
+  --series-1: #257de0;
+  --chart-grid: #eeeae2;
+  --chart-axis: #c9c3b8;
   color-scheme: light;
 }
 
@@ -48,6 +52,10 @@
   --inverse-tx-2: #4c4855;
   --inverse-line: #d8d2c6;
   --shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.7);
+  /* Dark steps of the same hue, validated on #1c1a21. */
+  --series-1: #338ced;
+  --chart-grid: #2a2730;
+  --chart-axis: #4a4553;
   color-scheme: dark;
 }
 
@@ -71,6 +79,9 @@
   --color-inverse-tx: var(--inverse-tx);
   --color-inverse-tx-2: var(--inverse-tx-2);
   --color-inverse-line: var(--inverse-line);
+  --color-series-1: var(--series-1);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-axis: var(--chart-axis);
   --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
   --font-sans: "DM Sans Variable", system-ui, sans-serif;
   --shadow-float: var(--shadow);

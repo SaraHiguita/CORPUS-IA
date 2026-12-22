@@ -5,6 +5,7 @@ import AppLayout from './layouts/AppLayout'
 import Account from './pages/Account'
 import Admin from './pages/Admin'
 import Assistant from './pages/Assistant'
+import Analytics from './pages/Analytics'
 import Documents from './pages/Documents'
 import ForcePasswordChange from './pages/ForcePasswordChange'
 import Login from './pages/Login'
@@ -52,6 +53,7 @@ export default function App() {
           <Route index element={<Today />} />
           <Route path="asistente" element={<Assistant />} />
           <Route path="documentos" element={<Documents />} />
+          <Route path="analisis" element={<Analytics />} />
           <Route path="cuenta" element={<Account />} />
           <Route element={<RequireAdmin />}>
             <Route path="admin" element={<Admin />} />

@@ -1,4 +1,5 @@
 from app.models.ai import AiUsage, ChatMessage, Conversation, OrgAiSettings
+from app.models.analytics import Analysis, Dataset, DatasetRow, Indicator
 from app.models.audit import AuditLog, SecurityEvent
 from app.models.base import Base
 from app.models.documents import Document, DocumentChunk
@@ -7,7 +8,8 @@ from app.models.identity import (Department, Membership, Organization, Permissio
 from app.models.sessions import MfaRecoveryCode, RefreshToken, UserSession
 
 __all__ = [
-    "AiUsage", "AuditLog", "Base", "ChatMessage", "Conversation", "Department", "Document", "DocumentChunk",
+    "AiUsage", "Analysis", "AuditLog", "Base", "ChatMessage", "Conversation", "Dataset", "DatasetRow",
+    "Department", "Document", "DocumentChunk", "Indicator",
     "Membership", "MfaRecoveryCode", "OrgAiSettings", "Organization", "Permission", "RefreshToken", "Role",
     "SecurityEvent", "User", "UserSession", "membership_roles", "role_permissions",
 ]

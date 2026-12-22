@@ -249,11 +249,13 @@ export function Dialog({
   onClose,
   title,
   children,
+  wide = false,
 }: {
   open: boolean
   onClose: () => void
   title: string
   children: ReactNode
+  wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -267,7 +269,7 @@ export function Dialog({
       ref={ref}
       onClose={onClose}
       aria-labelledby="dialog-title"
-      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-[20px] border border-line bg-surface p-0 text-ink shadow-float"
+      className={cx('m-auto rounded-[20px]', wide ? 'w-[min(980px,calc(100vw-32px))]' : 'w-[min(520px,calc(100vw-32px))]', ' border border-line bg-surface p-0 text-ink shadow-float')}
     >
       {open && (
         <div className="p-6">

@@ -141,3 +141,63 @@ Registro vivo de lo implementado, lo pendiente, las pruebas y sus resultados, lo
 - No hay OCR: un PDF escaneado queda en el estado `no_text` y no se usa en las respuestas.
 - La búsqueda es léxica (FULLTEXT), no semántica: no hay *embeddings* ni vectores.
 - No se puede asegurar que una respuesta del modelo sea correcta. Las citas permiten verificarla contra el documento.
+
+---
+
+## Fase 4: Inteligencia empresarial (estado: implementada y verificada; funciones con IA pendientes del proveedor)
+
+### Implementado
+
+| Área | Qué hay | Dónde |
+|---|---|---|
+| Conjuntos de datos | Subida de CSV y XLSX (20 MB, hasta 200 000 filas y 100 columnas). El tipo se comprueba por contenido. CSV: UTF-8 o Windows-1252 y separador detectado (`, ; tab \|`). XLSX: se rechazan las macros (`vbaProject.bin`), `.xls`, `.xlsm` y `.xlsb` y las bombas zip; se lee con `read_only` y `data_only`, sin evaluar fórmulas ni seguir vínculos externos. Se infieren los tipos (número, fecha, texto) con formato colombiano (`1.234,56`, `dd/mm/aaaa`). El original se guarda cifrado (AES-256-GCM) y nunca se modifica | `services/datasets.py` |
+| Almacenamiento | Las filas se guardan como JSON con claves generadas (`c0`, `c1`…); los nombres de columna del usuario son solo etiquetas y no llegan nunca a una consulta | `models/analytics.py`, migración `0003` |
+| Consultas seguras | No existe SQL de entrada: la consulta es un esquema cerrado (`QuerySpec`) con medidas (suma, promedio, conteo, mín., máx., distintos), hasta 2 agrupaciones (fecha por día, semana, mes, trimestre o año), hasta 10 filtros y orden y límite (≤ 1000). Se valida contra los tipos de columna y se compila con SQLAlchemy con parámetros enlazados | `schemas/analytics.py`, `services/analytics.py` |
+| Solo lectura | Las consultas se ejecutan con la cuenta `corpus_reader` (solo `SELECT`). Además, cada conexión fija `SET SESSION TRANSACTION READ ONLY` y `max_execution_time = 10 s`. Límite de 60 consultas por minuto y usuario | `services/analytics.py` |
+| Permisos | Cada consulta aplica en el backend la organización y la visibilidad del conjunto (organización, departamento o privado). Los análisis e indicadores guardados se ven solo si se ve el conjunto **y** son propios o compartidos. Nuevos permisos: `analytics:use`, `datasets:upload`, `datasets:manage` | `services/datasets.py`, `services/insights.py` |
+| Indicadores (KPI) | Último periodo y el anterior, variación, aviso de periodo en curso, tendencia por mínimos cuadrados sobre los últimos 12 periodos completos, anomalías por puntuación z modificada (MAD, umbral 3,5) y estado frente a la meta | `services/analytics.py` |
+| Gráficos | Barras y líneas de una sola serie (varias medidas = varios gráficos), un único eje, línea de meta discontinua y rotulada, información al pasar el ratón o con el teclado, vista de tabla y modo oscuro con su propia paleta validada | `components/Charts.tsx` |
+| Informes | Excel (hojas "Datos" e "Información"; las celdas que empiezan por `= + - @` se neutralizan para evitar inyección de fórmulas). PDF con la clasificación en la cabecera, autor y fecha en el pie, gráficos y tabla. Informe ejecutivo en PDF con todos los indicadores visibles. Toda exportación queda auditada | `services/reports.py` |
+| Auditoría | `datasets.*`, `analyses.*`, `indicators.*`, `analytics.query` (solo la huella de la consulta y los recuentos, nunca valores) y `reports.export` | `api/routes_analytics.py` |
+| Interfaz | Pestaña **Análisis**: *Indicadores* (tarjetas con tendencia y detalle), *Explorar* (constructor de consultas, gráfico, guardar y exportar) y *Datos* (subir, previsualizar, renombrar columnas, descargar y eliminar). Botón "Informe ejecutivo (PDF)" | `frontend/src/pages/Analytics.tsx`, `pages/analytics/` |
+
+### Pruebas ejecutadas y resultados (22-12-2026)
+
+| Prueba | Resultado |
+|---|---|
+| `pytest` completo | **84 correctas, 1 omitida** (la prueba con un proveedor de IA real) |
+| `test_analytics.py` (22): CSV en Windows-1252 con `;` y `1.234,56`, formatos numéricos y de fecha, fórmulas de Excel no evaluadas, archivos inseguros (macros, `.xls`, tipo falso, bytes nulos, solo cabecera, bomba zip), agregaciones contrastadas con los datos, consultas validadas y con parámetros enlazados (incluido el escape de `LIKE`), cuenta de lectura de solo lectura (un `DELETE` falla), visibilidad y aislamiento entre organizaciones, análisis guardados, indicadores y anomalías, neutralización de fórmulas en Excel, clasificación en los PDF, auditoría sin valores, límite de consultas (la 61.ª devuelve 429), Pillow sin uso de imágenes | Correctas |
+| E2E de la fase 4 a través del proxy de Vite y Chrome sin interfaz (API e interfaz en modo claro y oscuro) | **15/15** |
+| E2E de la fase 1 y de las fases 2 y 3 (regresión) | **36/36** y **19/19** |
+| `bandit -r app` | Sin hallazgos |
+| `pip-audit` | Un aviso aceptado y documentado (ver riesgos); ningún otro |
+| `tsc -b && vite build`; `oxlint` | Compila; lint sin errores (solo avisos) |
+
+### Incidentes y correcciones
+
+- La autogeneración de Alembic intentaba borrar el índice FULLTEXT de la fase 3. Se declaró el índice en el modelo y se limpió la migración.
+- El indicador tomaba los 1000 periodos más antiguos en lugar de los más recientes. Se ordena de forma descendente y luego se invierte.
+- Varios defectos de maquetación del PDF (texto desbordado, relleno azul en la tabla, marcas de eje no redondas, rótulos superpuestos) se corrigieron tras revisar los PDF generados.
+
+### Decisiones
+
+- **Sin SQL libre.** Ni el usuario ni, en el futuro, la IA escriben SQL: solo pueden producir un `QuerySpec`, que se valida antes de compilarse. Cuando se conecte el proveedor de IA, las preguntas en lenguaje natural se traducirán a un `QuerySpec` y pasarán por la misma validación.
+- **Sin recomendaciones generadas por IA por ahora.** Los indicadores, tendencias y anomalías se calculan con estadística sobre datos reales; los informes lo indican. Las interpretaciones y recomendaciones llegarán cuando se configure el proveedor.
+- Doble barrera de solo lectura: permisos de MySQL (`corpus_reader`) y sesión `READ ONLY` con tiempo máximo.
+
+### Riesgos pendientes
+
+| Riesgo | Mitigación prevista |
+|---|---|
+| **Pillow 13.0.0: GHSA-rr9w-vmjp-9cg9** (división `INT32_MIN / -1` en `ImageMath` que cierra el proceso con un TIFF manipulado). No hay versión corregida. Pillow solo llega como dependencia de `fpdf2` | **Aceptado temporalmente:** la aplicación no abre imágenes de usuarios, no inserta imágenes en PDF y no usa `ImageMath`. Una prueba falla si eso cambia. Se ignora solo ese identificador en `scripts/test.ps1`; quitar la excepción en cuanto exista versión corregida |
+| Las filas de los conjuntos se guardan sin cifrar en MySQL para poder agregarlas (el archivo original sí está cifrado) | MySQL solo en 127.0.0.1, TLS y cuentas separadas. Valorar el cifrado del espacio de tablas (InnoDB) |
+| El límite de consultas por usuario vive en memoria | Persistirlo junto con los demás limitadores |
+| Una columna de códigos totalmente numéricos (p. ej. `00123`) se infiere como número; `1.234` se lee como miles y las fechas ambiguas como día/mes | Revisar la previsualización tras la subida. Pendiente: permitir cambiar el tipo de una columna |
+| Los PDF usan Arial de `C:\Windows\Fonts`; si falta, se usa una fuente latin-1 con menos caracteres | Verificado en este equipo |
+
+### Limitaciones conocidas
+
+- Los gráficos muestran como máximo 60 puntos; el resto se ve en la tabla y en la exportación.
+- Los datos no se editan dentro de la aplicación: para corregirlos se sube una nueva versión del archivo.
+- No hay conexión directa a bases de datos ni ERP externos; los datos entran por archivo.
+- Las preguntas en lenguaje natural y las recomendaciones con IA dependen del proveedor que se configurará al final del proyecto.

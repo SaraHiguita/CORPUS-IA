@@ -6,7 +6,7 @@ Chunks hold extracted text for full-text search (MySQL FULLTEXT, created in the 
 
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Enum, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, IdMixin, OrgScopedMixin, TimestampMixin
@@ -40,6 +40,8 @@ class Document(IdMixin, TimestampMixin, OrgScopedMixin, Base):
 
 class DocumentChunk(OrgScopedMixin, Base):
     __tablename__ = "document_chunks"
+    # Declared so autogenerate does not try to drop it (created in migration 0002).
+    __table_args__ = (Index("ft_document_chunks_text", "text", mysql_prefix="FULLTEXT"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     document_id: Mapped[str] = mapped_column(String(36), ForeignKey("documents.id", ondelete="CASCADE"),

@@ -1,5 +1,6 @@
-import { useRef, useState, type DragEvent } from 'react'
-import { Badge, Button, Card, cx, Dialog, EmptyState, ErrorState, Field, FormError, LoadingRows, Select } from '../components/ui'
+import { useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { CLASS_TONE as TONE, PlacementFields } from '../components/Placement'
+import { Badge, Button, Card, cx, Dialog, EmptyState, ErrorState, Field, FormError, LoadingRows } from '../components/ui'
 import { useAuth } from '../context/auth'
 import { useToast } from '../context/toast'
 import { errorMessage, useApi } from '../hooks/useApi'
@@ -15,32 +16,6 @@ const CLASS_HELP: Record<Classification, string> = {
   interno: 'Para uso interno. El asistente puede consultarlo.',
   confidencial: 'Acceso limitado. El asistente lo consulta solo si la organización lo permite.',
   restringido: 'Nunca se envía al proveedor de IA. Solo se busca y se descarga aquí.',
-}
-
-const TONE: Record<Classification, 'neutral' | 'good' | 'warn' | 'bad'> = {
-  publico: 'good', interno: 'neutral', confidencial: 'warn', restringido: 'bad',
-}
-
-function PlacementFields({ classification, setClassification, visibility, setVisibility, dept, setDept, depts }: {
-  classification: Classification; setClassification: (c: Classification) => void
-  visibility: Visibility; setVisibility: (v: Visibility) => void
-  dept: string; setDept: (d: string) => void; depts: Department[]
-}) {
-  return (
-    <>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Select id="doc-class" label="Clasificación" value={classification} onChange={(v) => setClassification(v as Classification)}
-          options={(Object.keys(CLASSIFICATION_LABEL) as Classification[]).map((k) => ({ value: k, label: CLASSIFICATION_LABEL[k] }))} />
-        <Select id="doc-vis" label="Quién puede verlo" value={visibility} onChange={(v) => setVisibility(v as Visibility)}
-          options={(Object.keys(VISIBILITY_LABEL) as Visibility[]).map((k) => ({ value: k, label: VISIBILITY_LABEL[k] }))} />
-      </div>
-      <p className="-mt-1 text-[13px] text-tx-3">{CLASS_HELP[classification]}</p>
-      {visibility === 'department' && (
-        <Select id="doc-dept" label="Departamento" value={dept} onChange={setDept}
-          options={[{ value: '', label: 'Seleccione…' }, ...depts.map((d) => ({ value: d.id, label: d.name }))]} />
-      )}
-    </>
-  )
 }
 
 function UploadCard({ depts, onUploaded }: { depts: Department[]; onUploaded: () => void }) {
@@ -114,7 +89,7 @@ function UploadCard({ depts, onUploaded }: { depts: Department[]; onUploaded: ()
         <div className="mt-4 flex flex-col gap-3">
           <FormError message={error} />
           <Field id="doc-title" label="Título" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
-          <PlacementFields {...{ classification, setClassification, visibility, setVisibility, dept, setDept, depts }} />
+          <PlacementFields idPrefix="doc" help={CLASS_HELP} {...{ classification, setClassification, visibility, setVisibility, dept, setDept, depts }} />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => { setFile(null); setError(null); if (input.current) input.current.value = '' }}>Cancelar</Button>
             <Button loading={busy} disabled={!title.trim() || (visibility === 'department' && !dept)} onClick={submit}>Subir</Button>
@@ -170,7 +145,7 @@ function EditDialog({ doc, depts, onClose, onSaved }: { doc: DocumentItem | null
         }}>
           <FormError message={error} />
           <Field id="edit-title" label="Título" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
-          <PlacementFields {...{ classification, setClassification, visibility, setVisibility, dept, setDept, depts }} />
+          <PlacementFields idPrefix="edit-doc" help={CLASS_HELP} {...{ classification, setClassification, visibility, setVisibility, dept, setDept, depts }} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
             <Button type="submit" loading={busy} disabled={!title.trim() || (visibility === 'department' && !dept)}>Guardar</Button>
@@ -191,7 +166,7 @@ export default function Documents() {
   const [searching, setSearching] = useState(false)
   const [editing, setEditing] = useState<DocumentItem | null>(null)
 
-  async function search(e: React.FormEvent) {
+  async function search(e: FormEvent) {
     e.preventDefault()
     if (query.trim().length < 2) return
     setSearching(true)

@@ -68,6 +68,14 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 20 * 1_048_576
     max_pdf_pages: int = 1000
 
+    # Analytics (phase 4)
+    max_dataset_rows: int = 200_000
+    max_dataset_columns: int = 100
+    analytics_query_timeout_ms: int = 10_000
+    analytics_user_queries: int = 60        # per user ...
+    analytics_user_window_seconds: int = 60  # ... in this window
+    pdf_font_dir: Path = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+
     # Brute-force protection
     login_max_failures: int = 5
     lockout_base_seconds: int = 60
