@@ -9,17 +9,19 @@ import { api } from '../services/api'
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-inverse p-12 text-inverse-tx lg:flex lg:flex-col">
+      <aside className="relative hidden bg-inverse p-12 text-inverse-tx lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto">
         <Brand />
-        <div className="mt-auto max-w-md">
-          <PulseMark live size={40} />
-          <h1 className="mt-6 font-display text-[44px] font-semibold leading-[1.05] tracking-tight">
-            El conocimiento de su empresa, con criterio y con control.
-          </h1>
-          <p className="mt-5 text-[15px] leading-relaxed text-inverse-tx-2">
-            Cada acceso se verifica en el servidor, cada acción queda registrada y cada organización está aislada de
-            las demás.
-          </p>
+        <div className="flex flex-1 flex-col justify-center py-10">
+          <div className="max-w-md">
+            <PulseMark live size={40} />
+            <h1 className="mt-6 font-display text-[44px] font-semibold leading-[1.05] tracking-tight">
+              El conocimiento de su empresa, con criterio y con control.
+            </h1>
+            <p className="mt-5 text-[15px] leading-relaxed text-inverse-tx-2">
+              Cada acceso se verifica en el servidor, cada acción queda registrada y cada organización está aislada de
+              las demás.
+            </p>
+          </div>
         </div>
       </aside>
       <main className="flex flex-col p-6 sm:p-10">
