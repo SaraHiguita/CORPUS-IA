@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import { Button, Field, FormError, PulseMark } from '../components/ui'
 import { useAuth } from '../context/auth'
 import { errorMessage } from '../hooks/useApi'
@@ -129,6 +129,12 @@ export default function Login() {
           </Button>
           <p className="text-[13px] text-tx-3">
             ¿Olvidó su contraseña? Pida al administrador de su organización que la restablezca.
+          </p>
+          <p className="text-[13px] text-tx-3">
+            ¿Aún no tiene organización?{' '}
+            <Link to="/registro" className="text-tx-2 underline underline-offset-4 hover:text-ink">
+              Crear una cuenta
+            </Link>
           </p>
         </form>
       ) : (

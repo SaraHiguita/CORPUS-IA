@@ -17,6 +17,14 @@ class LoginOut(OutModel):
     status: Literal["ok", "mfa_required"]
 
 
+class RegisterIn(StrictModel):
+    org_name: str = Field(min_length=2, max_length=200)
+    org_slug: str = Field(min_length=3, max_length=80)
+    full_name: str = Field(min_length=2, max_length=200)
+    email: EmailStr = Field(max_length=320)
+    password: str = Field(min_length=1, max_length=128)
+
+
 class MfaCodeIn(StrictModel):
     code: str = Field(min_length=6, max_length=16)
 

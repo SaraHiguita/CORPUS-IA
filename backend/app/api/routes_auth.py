@@ -14,7 +14,7 @@ from app.core.ratelimit import limiter
 from app.core.security import decode_access_token, hash_token
 from app.db.session import get_db
 from app.models import RefreshToken, UserSession
-from app.schemas.auth import LoginIn, LoginOut, MfaCodeIn
+from app.schemas.auth import LoginIn, LoginOut, MfaCodeIn, RegisterIn
 from app.schemas.common import Message
 from app.services import audit, auth
 from app.services.audit import Actor
@@ -22,10 +22,12 @@ from app.services.audit import Actor
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-def _limit(request: Request, bucket: str) -> None:
+def _limit(request: Request, bucket: str, max_requests: int | None = None, window_seconds: int | None = None) -> None:
     s = get_settings()
     ip = client_ip(request) or "unknown"
-    if not limiter.hit(f"{bucket}:{ip}", s.ip_login_limit, s.ip_login_window_seconds):
+    limit = max_requests if max_requests is not None else s.ip_login_limit
+    window = window_seconds if window_seconds is not None else s.ip_login_window_seconds
+    if not limiter.hit(f"{bucket}:{ip}", limit, window):
         audit.security_event("ip_rate_limited", "medium", ip=ip, details={"bucket": bucket})
         raise AppError(429, "rate_limited", "Demasiados intentos desde esta conexión. Espere unos minutos.")
 
@@ -51,6 +53,17 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     if outcome.tokens is None:  # defensive: never issue cookies without a session
         raise AppError(500, "internal_error", "No se pudo iniciar la sesión.")
     set_auth_cookies(response, outcome.tokens.access, outcome.tokens.refresh)
+    return LoginOut(status="ok")
+
+
+@router.post("/register", response_model=LoginOut)
+def register(body: RegisterIn, request: Request, response: Response, db: Session = Depends(get_db)) -> LoginOut:
+    s = get_settings()
+    _limit(request, "signup", s.signup_max_per_ip, s.signup_window_seconds)
+    tokens = auth.register(db, org_name=body.org_name, org_slug=body.org_slug, full_name=body.full_name,
+                           email=body.email, password=body.password, ip=client_ip(request),
+                           user_agent=request.headers.get("user-agent"))
+    set_auth_cookies(response, tokens.access, tokens.refresh)
     return LoginOut(status="ok")
 
 

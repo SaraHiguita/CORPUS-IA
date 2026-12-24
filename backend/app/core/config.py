@@ -118,12 +118,15 @@ class Settings(BaseSettings):
     connector_user_calls: int = 60           # platform calls per user ...
     connector_user_window_seconds: int = 300  # ... in this window
 
-    # Brute-force protection
+    # Brute-force protection and self-service signup
     login_max_failures: int = 5
     lockout_base_seconds: int = 60
     lockout_max_seconds: int = 3600
     ip_login_limit: int = 20
     ip_login_window_seconds: int = 300
+    allow_public_signup: bool = True      # set False to allow only CLI bootstrap
+    signup_max_per_ip: int = 5            # new organizations per IP ...
+    signup_window_seconds: int = 3600     # ... in this window
 
     @field_validator("jwt_secret")
     @classmethod

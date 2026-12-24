@@ -7,6 +7,7 @@ from datetime import timedelta
 
 import jwt
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -97,6 +98,49 @@ def login(db: Session, email: str, password: str, ip: str | None, user_agent: st
     audit.record("auth.login", "success", Actor(user_id=user.id, org_id=membership.organization_id, ip=ip),
                  resource_type="session", resource_id=tokens.session.id)
     return LoginOutcome("session", tokens=tokens)
+
+
+def register(db: Session, *, org_name: str, org_slug: str, full_name: str, email: str, password: str,
+             ip: str | None, user_agent: str | None) -> Tokens:
+    """Self-service signup: creates a new isolated organization with the registrant as its owner.
+
+    Never grants membership in an existing organization; password policy, slug rules,
+    rate limiting and audit logging are the same as for CLI bootstrap.
+    """
+    s = get_settings()
+    if not s.allow_public_signup:
+        raise AppError(403, "signup_disabled", "El registro público está desactivado en este servidor.")
+    email = email.strip().lower()
+    full_name = full_name.strip()
+    org_name = org_name.strip()
+    org_slug = org_slug.strip()
+    errors = password_policy_errors(password, email, full_name)
+    if errors:
+        raise AppError(400, "weak_password", "Contraseña débil: " + " ".join(errors))
+    if repo.get_user_by_email(db, email):
+        raise AppError(409, "email_exists", "Ya existe una cuenta con ese correo electrónico.")
+
+    # Imported here to avoid a circular import: organizations imports auth.
+    from app.services import organizations
+
+    org = organizations.create_organization(db, org_name, org_slug)
+    user = User(email=email, full_name=full_name, password_hash=hash_password(password),
+                must_change_password=False, password_changed_at=utcnow())
+    db.add(user)
+    db.flush()
+    owner = repo.get_roles_by_keys(db, org.id, ["owner"])
+    db.add(Membership(organization_id=org.id, user_id=user.id, roles=owner))
+    try:
+        db.flush()
+        tokens = create_session(db, user, org.id, ip, user_agent, mfa_verified=False)
+    except IntegrityError:
+        db.rollback()
+        raise AppError(409, "email_exists", "Ya existe una cuenta con ese correo electrónico.") from None
+    actor = Actor(user_id=user.id, org_id=org.id, ip=ip)
+    audit.record("org.bootstrap", "success", actor, resource_type="organization", resource_id=org.id,
+                 details={"source": "signup", "owner_user_id": user.id})
+    audit.record("auth.register", "success", actor, resource_type="session", resource_id=tokens.session.id)
+    return tokens
 
 
 def complete_mfa(db: Session, challenge: str | None, code: str, ip: str | None,

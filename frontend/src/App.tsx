@@ -4,6 +4,7 @@ import { PulseMark } from './components/ui'
 import { useAuth } from './context/auth'
 import AppLayout from './layouts/AppLayout'
 import Login from './pages/Login'
+import Register from './pages/Register'
 
 // Each area loads on first visit (smaller first load; the login screen ships alone).
 const Account = lazy(() => import('./pages/Account'))
@@ -55,6 +56,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={loading ? <Splash /> : <Login />} />
+      <Route path="/registro" element={loading ? <Splash /> : <Register />} />
       <Route path="/crear-contrasena" element={<PasswordGate />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
