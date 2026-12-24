@@ -64,9 +64,14 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
     max_body_bytes: int = 1_048_576
 
-    # AI provider (Anthropic). Without a key the SDK also accepts an `ant auth login` profile.
+    # AI provider: Anthropic direct or OpenRouter (Anthropic-compatible Messages API).
+    # Without a key the Anthropic SDK also accepts an `ant auth login` profile.
     anthropic_api_key: SecretStr | None = None
-    ai_model: str = "claude-opus-5-5"
+    anthropic_base_url: str | None = None
+    openrouter_api_key: SecretStr | None = None
+    openrouter_site_url: str | None = None
+    openrouter_app_name: str | None = None
+    ai_model: str = "anthropic/claude-sonnet-5.6"
     ai_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     ai_max_tokens: int = 64000
     ai_user_requests: int = 30          # per user ...

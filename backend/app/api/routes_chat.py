@@ -26,6 +26,11 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 admin = APIRouter(prefix="/api/admin/ai", tags=["admin"])
 
 
+def _provider_label() -> str:
+    base = get_settings().anthropic_base_url or ""
+    return "OpenRouter" if "openrouter" in base.lower() else "Anthropic (Claude)"
+
+
 def _conv_out(c) -> ConversationOut:
     return ConversationOut(id=c.id, title=chat.title_of(c), created_at=c.created_at, updated_at=c.updated_at)
 
@@ -36,7 +41,7 @@ def status(ctx: AuthContext = Depends(require("ai:use")), db: Session = Depends(
     db.commit()
     visible = documents.access_filter(ctx.actor_ctx(), ctx.membership.department_id)
     count = db.scalar(select(func.count()).select_from(Document).where(visible, Document.status == "ready")) or 0
-    return ChatStatusOut(enabled=policy.enabled, allow_documents=policy.allow_documents, provider="Anthropic (Claude)",
+    return ChatStatusOut(enabled=policy.enabled, allow_documents=policy.allow_documents, provider=_provider_label(),
                          model=get_settings().ai_model, searchable_documents=count)
 
 
@@ -94,10 +99,11 @@ def _settings_out(db: Session, org_id: str) -> AiSettingsOut:
     row = chat.ai_settings(db, org_id)
     db.commit()
     name = db.scalar(select(User.full_name).where(User.id == row.authorized_by)) if row.authorized_by else None
+    s = get_settings()
     return AiSettingsOut(enabled=row.enabled, allow_documents=row.allow_documents,
                          max_classification=row.max_classification, monthly_token_limit=row.monthly_token_limit,
-                         authorized_by_name=name, authorized_at=row.authorized_at, provider="Anthropic (Claude)",
-                         model=get_settings().ai_model, month_tokens=chat.month_tokens(db, org_id))
+                         authorized_by_name=name, authorized_at=row.authorized_at, provider=_provider_label(),
+                         model=s.ai_model, month_tokens=chat.month_tokens(db, org_id))
 
 
 @admin.get("", response_model=AiSettingsOut)

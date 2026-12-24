@@ -50,6 +50,7 @@ Write-Step 'secret scan (tracked source files)'
 $patterns = @('-----BEGIN [A-Z ]*PRIVATE KEY-----', 'JWT_SECRET\s*=\s*\S{20,}', 'MYSQL_\w*PASSWORD\s*=\s*[^\s<$]{8,}',
               'DATA_ENCRYPTION_KEYS\s*=\s*\w+:\S{20,}', 'BACKUP_ENCRYPTION_KEY\s*=\s*[^\s<$]{20,}',
               'sk-[A-Za-z0-9_-]{20,}', 'AKIA[0-9A-Z]{16}', 'ANTHROPIC_API_KEY\s*=\s*[^\s<$]{20,}',
+              'OPENROUTER_API_KEY\s*=\s*sk-or-v1-[A-Za-z0-9_-]{20,}',
               'CLIENT_SECRET\s*=\s*[^\s<$]{16,}', 'ya29\.[0-9A-Za-z_-]{20,}', 'eyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}\.')
 $skip = '\\(\.venv|node_modules|dist|\.git|__pycache__|\.pytest_cache)\\'
 $hits = Get-ChildItem -Path $ProjectRoot -Recurse -File -Exclude '.env' |

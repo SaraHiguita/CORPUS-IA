@@ -1,7 +1,8 @@
-"""Claude (Anthropic) provider.
+"""Claude (Anthropic / OpenRouter) provider.
 
-- Official SDK, streaming, adaptive thinking (Claude Opus 5.5 default), effort from settings.
-- Server-side refusal fallback enabled by default (``fallbacks="default"``).
+- Official SDK, streaming, adaptive thinking, effort from settings.
+- Anthropic direct: server-side refusal fallback enabled by default (``fallbacks="default"``).
+- OpenRouter: same Messages API with an OpenRouter base URL, without Anthropic-only beta params.
 - Prompt caching: automatic breakpoint on the last cacheable block; the system prompt is
   stable per organization (no timestamps or ids), so repeated turns reuse the cache.
 - In chat the model gets NO tools: it can only produce text. Agents (phase 5) get tool
@@ -139,12 +140,33 @@ class ClaudeProvider:
         self.model = s.ai_model
         self.effort = s.ai_effort
         self.max_tokens = s.ai_max_tokens
-        key = (s.anthropic_api_key.get_secret_value().strip() if s.anthropic_api_key else "") or None
+        self.base_url = (s.anthropic_base_url or "").strip() or None
+        self.openrouter = bool(self.base_url and "openrouter" in self.base_url.lower())
+        self.name = "openrouter" if self.openrouter else "anthropic"
+        raw_key = s.openrouter_api_key if self.openrouter else s.anthropic_api_key
+        key = (raw_key.get_secret_value().strip() if raw_key else "") or None
+        if not key and self.openrouter and s.anthropic_api_key:
+            key = s.anthropic_api_key.get_secret_value().strip() or None
+        headers: dict[str, str] = {}
+        if self.openrouter:
+            headers["HTTP-Referer"] = (s.openrouter_site_url or s.public_app_url).strip()
+            headers["X-OpenRouter-Title"] = (s.openrouter_app_name or s.app_name).strip()
+            headers["X-OpenRouter-App-Visibility"] = "hidden"
         try:
-            # With no key, the SDK falls back to an `ant auth login` profile if one exists.
-            self.client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
+            # With no key, the Anthropic SDK falls back to an `ant auth login` profile if one exists.
+            self.client = anthropic.Anthropic(
+                api_key=key,
+                base_url=self.base_url,
+                default_headers=headers or None,
+            )
         except anthropic.AnthropicError:
             raise ProviderError(503, "ai_not_configured", NOT_CONFIGURED) from None
+
+    def _beta_extras(self) -> dict[str, Any]:
+        """Anthropic-only beta params; OpenRouter's Messages API does not accept them."""
+        if getattr(self, "openrouter", False):
+            return {}
+        return {"betas": [FALLBACK_BETA], "fallbacks": "default"}
 
     def stream(self, system: str, messages: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
         try:
@@ -155,8 +177,7 @@ class ClaudeProvider:
                 messages=messages,
                 output_config={"effort": self.effort},
                 cache_control={"type": "ephemeral"},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
+                **self._beta_extras(),
             ) as stream:
                 for event in stream:
                     if event.type == "content_block_start" and getattr(event.content_block, "type", "") == "fallback":
@@ -194,17 +215,20 @@ class ClaudeProvider:
     def agent_turn(self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec],
                    max_tokens: int) -> AgentTurn:
         try:
+            tool_defs = [{"name": t.name, "description": t.description, "input_schema": t.input_schema}
+                         for t in tools]
+            if not getattr(self, "openrouter", False):
+                for t in tool_defs:
+                    t["eager_input_streaming"] = True
             with self.client.beta.messages.stream(
                 model=self.model,
                 max_tokens=max_tokens,
                 system=[{"type": "text", "text": system}],
                 messages=messages,
-                tools=[{"name": t.name, "description": t.description, "input_schema": t.input_schema,
-                        "eager_input_streaming": True} for t in tools],
+                tools=tool_defs,
                 output_config={"effort": self.effort},
                 cache_control={"type": "ephemeral"},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
+                **self._beta_extras(),
             ) as stream:
                 final = stream.get_final_message()
         except anthropic.AnthropicError as exc:
@@ -235,8 +259,7 @@ class ClaudeProvider:
                 messages=messages,
                 output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
                 cache_control={"type": "ephemeral"},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
+                **self._beta_extras(),
             ) as stream:
                 final = stream.get_final_message()
         except anthropic.AnthropicError as exc:
@@ -261,7 +284,7 @@ _override: Provider | None = None
 
 
 def get_provider() -> Provider:
-    """Tests install a stand-in through ``set_provider``; production always uses Claude."""
+    """Tests install a stand-in through ``set_provider``; production uses Claude via Anthropic or OpenRouter."""
     return _override if _override is not None else ClaudeProvider()
 
 
